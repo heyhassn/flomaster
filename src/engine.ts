@@ -35,7 +35,7 @@ export class Engine {
     p0: [number, number] | null; p1: [number, number] | null; mid: [number, number] | null;
     last: Sample | null; s: number; v: number; press: number; rawT: number; rawX: number; rawY: number;
     lastMove: number; moved: boolean; box: Box; startT: number; firstMoveT: number; dwelling: boolean;
-    ax: number; ay: number; hx: number; hy: number; hasDir: boolean;
+    ax: number; ay: number; hx: number; hy: number; hasDir: boolean; pend: null | { x: number; y: number; hx: number; hy: number; amt: number; dist: number; back: number };
   } = null;
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, cssW: number, cssH: number, scale: number, readonly transparent = false) {
@@ -122,7 +122,7 @@ export class Engine {
     this.st = {
       pen: { ...pen }, nib, seed, R: Math.max(0.6, pen.size * this.scale * 0.5), k: pen.erase ? [0, 0, 0] : inkK(pen.color), rec: [x, y, p, t],
       p0: [x * this.scale, y * this.scale], p1: null, mid: null, last: null, s: 0, v: 0, press: p || 0.5, rawT: t, rawX: x, rawY: y,
-      lastMove: t, moved: false, box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, startT: t, firstMoveT: -1, dwelling: false, ax: x, ay: y, hx: 0, hy: 0, hasDir: false,
+      lastMove: t, moved: false, box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, startT: t, firstMoveT: -1, dwelling: false, ax: x, ay: y, hx: 0, hy: 0, hasDir: false, pend: null,
     };
     const st = this.st;
     this.emit(st.p0![0], st.p0![1]); this.flushBatch();
@@ -170,9 +170,12 @@ export class Engine {
     st.lastMove = t;
     // a sharp turn: the nib pivots on the spot and leaves a dot (the corners of a drawn house, the ends of a zig-zag)
     { const ax = x - st.ax, ay = y - st.ay, al = Math.hypot(ax, ay);
-      if (al >= Math.max(2.5, st.pen.size * 0.5)) { const ux = ax / al, uy = ay / al;
-        if (st.hasDir && ux * st.hx + uy * st.hy < 0.6 && !st.pen.erase)
-          this.pool(st.ax * this.scale, st.ay * this.scale, Math.max(st.R * st.nib.dotR, st.R * 0.5 + 0.4 * this.scale), st.nib.corner * (1 - 0.35 * Math.min(1, st.v / 1.5)));
+      if (al >= Math.max(2.5, st.pen.size * 0.5)) { const ux = ax / al, uy = ay / al, pd = st.pend;
+        const turned = st.hasDir && ux * st.hx + uy * st.hy < 0.6;
+        if (pd) { // is the pen heading back the way it came? then this was a scribble turn-around, not a corner
+          pd.back = Math.max(pd.back, Math.min(1, Math.max(0, (-0.5 - (ux * pd.hx + uy * pd.hy)) / 0.35))); pd.dist += al;
+          if (pd.dist >= st.pen.size * 2.5 && !turned) this.cornerDot();
+        } else if (turned && !st.pen.erase) st.pend = { x: st.ax, y: st.ay, hx: st.hx, hy: st.hy, amt: st.nib.corner * (1 - 0.35 * Math.min(1, st.v / 1.5)), dist: 0, back: 0 };
         st.hx = ux; st.hy = uy; st.hasDir = true; st.ax = x; st.ay = y; } }
     const P: [number, number] = [x * this.scale, y * this.scale];
     // smooth pen path: quadratic curves through the midpoints of the raw samples
@@ -181,6 +184,12 @@ export class Engine {
     if (!st.mid) { const m0: [number, number] = [(st.p0![0] + st.p1[0]) / 2, (st.p0![1] + st.p1[1]) / 2]; this.lineTo(m0[0], m0[1]); }
     this.curveTo(st.p1[0], st.p1[1], m[0], m[1]);
     st.p0 = st.p1; st.p1 = P; st.mid = m;
+  }
+  /** the dot at a sharp turn. A real corner gets the full dot; doubling back (scribbling a fill) only a faint one */
+  private cornerDot() {
+    const st = this.st!, pd = st.pend; if (!pd) return; st.pend = null;
+    const b = pd.back * pd.back * (3 - 2 * pd.back);
+    this.pool(pd.x * this.scale, pd.y * this.scale, Math.max(st.R * st.nib.dotR, st.R * 0.5 + 0.4 * this.scale) * (1 - 0.25 * b), pd.amt * (1 - 0.9 * b));
   }
   /** call every frame while drawing: ink keeps flowing while the nib rests */
   tick(t: number) { const st = this.st; if (st && t - st.lastMove > 110) { st.dwelling = true; this.dwell(t); } }
@@ -245,6 +254,7 @@ export class Engine {
     }
     if (st.s === 0 && st.last) this.pushSeg(st.last, st.last);
     this.flushBatch();
+    this.cornerDot();
     if (!st.pen.erase) { // the dot where the nib lands, and a smaller one where it lifts
       const dwell0 = Math.min(400, (st.firstMoveT < 0 ? t : st.firstMoveT) - st.startT);
       const a = st.rec;

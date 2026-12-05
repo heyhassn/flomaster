@@ -120,7 +120,7 @@ void main(){
   float dens=w*(1.+rim)*(1.-streak)*(1.-skip);
   float nc=cov*max(dens,0.);
   // where the nib all but stops (corners, hesitations) it leaves a darker spot
-  float spot=cov*smoothstep(1.+uSpot*.25,1.+uSpot*.8,w)*uSpot*1.3;
+  float spot=cov*smoothstep(1.+uSpot*.25,1.+uSpot*.8,w)*uSpot*.4;
 
   vec4 P=texelFetch(uPrev,ivec2(f),0);
   bool again = P.r>0.004 && (s-P.b)>uGap;
