@@ -8,7 +8,7 @@ await p.goto('file://' + path.resolve(d, '../../dist/index.html')); await p.wait
 await p.evaluate(() => { localStorage.clear(); document.querySelectorAll('.panel,.tray').forEach(e => e.style.display = 'none');
   // adapter: the hand model was written for the old engine's API
   const E = window.flomaster.engine;
-  window.FTS = { INKS: [], surf: { rclock: 0, replay(r, o) { E.replay({ pen: { color: o.color, nib: 'medium', size: o.size, wear: Math.max(0, 1 - (o.ink ?? 1)) * (window.WEARK ?? 1) }, pts: r.flatMap(q => [q[0], q[1], .5, q[2]]), seed: o.seed }); } } }; });
+  window.FTS = { INKS: [], surf: { rclock: 0, replay(r, o) { E.replay({ pen: { color: o.color, nib: window.NIB || 'broad', size: o.size, wear: Math.max(0, 1 - (o.ink ?? 1)) * (window.WEARK ?? 1) }, pts: r.flatMap(q => [q[0], q[1], .5, q[2]]), seed: o.seed }); } } }; });
 const opts = JSON.parse(process.argv[2] || '{}');
 await p.evaluate(o => Object.assign(window, o), opts);
 for (const f of ['oldhand.js', 'pen.js']) await p.addScriptTag({ content: rd(f) });
