@@ -23,12 +23,13 @@ function scribble(poly,col,o={}){const base=o.angle??-1.15,L=o.L||88,size=o.size
   let dirq=R()<.5?1:-1;const bowS=R()<.5?1:-1,c0=cx*d0[0]+cy*d0[1];
   for(let tb=tmin-L*R()*.3;tb<tmax;){const Lb=L*rr(.7,1.3),tm=tb+Lb/2,th=base+g()*(o.fan??.11),d=[Math.cos(th),Math.sin(th)],n=[-d[1],d[0]];
     const bc=[cx+d0[0]*(tm-c0),cy+d0[1]*(tm-c0)],tc=bc[0]*d[0]+bc[1]*d[1];let qmin=1e9,qmax=-1e9;for(const p of poly){const q=p[0]*n[0]+p[1]*n[1];qmin=Math.min(qmin,q);qmax=Math.max(qmax,q)}
-    const pit=ou(.24,6),ea=ou(o.err??5,5),eb=ou(o.err??5,5),wa=ou(8,9),wb=ou(8,9);let run=[],side=R()<.5,count=0,lim=rr(14,40);
-    const flush=()=>{if(run.length>2)hand(run,col,{raw:true,shake:.9,drift:0,turnK:.22,speed:(o.speed||2.3)*rr(.85,1.15),size});run=[];count=0;lim=rr(14,40)};
+    const pit=ou(.24,6),ea=ou(o.err??5,5),eb=ou(o.err??5,5),wa=ou(8,9),wb=ou(8,9);let run=[],side=R()<.5,count=0,lim=rr(o.runMin||14,o.runMax||40);
+    const flush=()=>{if(run.length>2)hand(run,col,{raw:true,shake:.9,drift:0,turnK:.22,speed:(o.speed||2.3)*rr(.85,1.15),size});run=[];count=0;lim=rr(o.runMin||14,o.runMax||40)};
     for(let q=dirq>0?qmin:qmax;dirq>0?q<qmax:q>qmin;q+=dirq*size*(o.pitch??.52)*Math.max(.45,1+pit())){
       const ts=H.cut(poly,n[0]*q,n[1]*q,d[0],d[1]);if(ts.length<2){flush();continue}
       const a=Math.max(ts[0]-(o.over??2)+ea(),tc-Lb/2+wa()),b=Math.min(ts[ts.length-1]+(o.over??2)+eb(),tc+Lb/2+wb());if(b-a<size*.5){flush();continue}
-      const t=side?b:a,pt=[n[0]*q+d[0]*t,n[1]*q+d[1]*t];
+      let a2=a,b2=b;if(o.rag){const k=R()<.35?R()*o.rag:R()*o.rag*.25;if(d[1]>0)b2=Math.max(a+size,b-k);else a2=Math.min(b-size,a+k)}
+      const t=side?b2:a2,pt=[n[0]*q+d[0]*t,n[1]*q+d[1]*t];
       if(run.length){const l=run[run.length-1],len=Math.hypot(pt[0]-l[0],pt[1]-l[1]),bw=bowS*len*.06;run.push([(l[0]+pt[0])/2+n[0]*bw,(l[1]+pt[1])/2+n[1]*bw])}
       run.push(pt);side=!side;if(++count>lim&&R()<.3)flush()}
     flush();dirq=-dirq;tb+=Lb*rr(.78,.95)}}
@@ -38,13 +39,14 @@ function loops(cx,cy,rx,ry,t0,t1,col,o={}){const rm=(rx+ry)/2,arc=rm*Math.abs(t1
     const lr=Math.cos(ph)*r*(1.3+sp*.7)+sp*r*.5,lt=Math.sin(ph)*r*(.85-sp*.6);
     pts.push([cx+ex*(rx+car+lr)-ey*lt,cy+ey*(ry+car+lr)+ex*lt]);ph+=6.283/N*(o.dir||1);d+=pp/N;k++;
     if(k%N==0){ra=rb;rb=r0*rr(.45,1.65);pa=pb;pb=pitch*rr(.5,1.8);sa=sb;sb=R()<(o.spike??.25)?rr(.5,1):0}}
-  hand(pts,col,{raw:true,shake:1.1,drift:0,speed:1.9,size:o.size})}
+  for(let i=0;i<pts.length;){const n=Math.round(N*rr(1.6,4.5)),seg=pts.slice(i,i+n);if(seg.length>4)hand(seg,col,{raw:true,shake:1.3,drift:1.5,speed:rr(1.6,2.3),size:o.size});
+    i+=n+(R()<.3?Math.round(N*rr(.6,1.2)):Math.round(rr(2,5)))}}
 // a fat mark gone over a few times, back and forth, never quite on the same line (eyebrow, moustache)
 function mark(path,col,o={}){const S=P.resample(H.curve(path,6),6,false),n=o.n||3,w=o.w??5,v=[];
-  for(let k=0;k<n;k++){const off=(k-(n-1)/2)*w+g()*2,i0=Math.floor(rr(0,.14)*S.length),i1=Math.ceil(rr(.86,1)*S.length),row=[];
+  for(let k=0;k<n;k++){const off=(k-(n-1)/2)*w+g()*3.5,i0=Math.floor(rr(0,.22)*S.length),i1=Math.ceil(rr(.8,1.04)*S.length),row=[];
     for(let i=i0;i<i1;i++){const a=S[Math.max(0,i-1)],b=S[Math.min(S.length-1,i+1)],tx=b[0]-a[0],ty=b[1]-a[1],tl=Math.hypot(tx,ty)||1;row.push([S[i][0]-ty/tl*off,S[i][1]+tx/tl*off])}
     if(k%2)row.reverse();v.push(...row)}
-  hand(v,col,Object.assign({raw:true,shake:1,drift:0,speed:1.4,turnK:.5},o))}
+  hand(v,col,Object.assign({raw:true,shake:2.2,drift:2.5,speed:1.4,turnK:.5},o))}
 function blob(x,y,r,col,o={}){const v=[],t0=R()*6.28;for(let i=0;i<=26;i++){const t=t0+i/26*6.283*2.2,q=r*(.25+.75*i/26)*rr(.8,1.15);v.push([x+Math.cos(t)*q*1.1,y+Math.sin(t)*q])}hand(v,col,Object.assign({raw:true,shake:.6,drift:0,speed:1,turnK:.3},o))}
 // a thick fuzzy mark (eyebrow, moustache): a tight zig-zag along a path
 function fuzz(path,col,amp,pitch=7,o={}){const S=P.resample(H.curve(path,6),pitch,false),oa=ou(.25,5),v=[];for(let i=0;i<S.length;i++){const a=S[Math.max(0,i-1)],b=S[Math.min(S.length-1,i+1)],tx=b[0]-a[0],ty=b[1]-a[1],tl=Math.hypot(tx,ty)||1,k=(i%2?1:-1)*amp*Math.max(.4,1+oa())*Math.sin(Math.min(1,.25+i/3,.25+(S.length-1-i)/3)*1.57);v.push([S[i][0]-ty/tl*k,S[i][1]+tx/tl*k])}
@@ -66,8 +68,8 @@ J([[454,962],[326,1012],[246,1168],[404,1104],[470,1052]]);J([[692,944],[826,986
 J([[330,1010],[160,1086],[70,1230],[44,1390]]);J([[826,988],[958,1056],[1030,1196],[1052,1380]]);                   // shoulders
 J([[470,1052],[498,1204],[518,1400]]);J([[664,1060],[642,1222],[612,1396]]);                                       // zip edges
 // ...then each panel scribbled its own way, running out raggedly at the bottom
-scribble([[440,975],[300,1030],[150,1095],[52,1250],[40,1330],[120,1392],[260,1350],[380,1400],[514,1380],[494,1200],[470,1056]],COAT,{angle:-.86,L:150,pitch:.84,fan:.2,err:12,over:4,speed:2.6});
-scribble([[694,950],[840,996],[962,1062],[1036,1200],[1050,1340],[960,1396],[850,1352],[730,1398],[616,1372],[644,1220],[664,1062]],COAT,{angle:-1.42,L:135,pitch:.78,fan:.2,err:12,over:4,speed:2.6});
+scribble([[440,975],[300,1030],[150,1095],[52,1250],[40,1330],[120,1392],[260,1350],[380,1400],[514,1380],[494,1200],[470,1056]],COAT,{angle:-.86,L:150,pitch:.84,fan:.2,err:12,over:4,speed:2.6,rag:70,runMin:5,runMax:16});
+scribble([[694,950],[840,996],[962,1062],[1036,1200],[1050,1340],[960,1396],[850,1352],[730,1398],[616,1372],[644,1220],[664,1062]],COAT,{angle:-1.42,L:135,pitch:.78,fan:.2,err:12,over:4,speed:2.6,rag:70,runMin:5,runMax:16});
 // hair: dense close to the head, then loops thrown outward, three passes
 const hl=[[746,446],[706,392],[620,372],[520,378],[428,398],[372,452]],ring=[];
 for(let i=0;i<=40;i++){const t=Math.PI*(.9+1.22*i/40);ring.push([556+Math.cos(t)*262,424+Math.sin(t)*230])}
