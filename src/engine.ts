@@ -3,7 +3,9 @@ import * as S from './shaders';
 import { makePaper, PAPER_SIZE } from './paper';
 import { NIBS, type NibName, type Nib } from './pens';
 
-export interface Pen { color: string; nib: NibName; size: number; wear: number; erase?: boolean; pressure?: boolean; }
+export interface Pen { color: string; nib: NibName; size: number; wear: number; erase?: boolean; pressure?: boolean;
+  /** scripted drawings only: force a dark dot of this strength wherever the pen lands, lifts or turns (any width) */
+  dots?: number; }
 /** One recorded stroke: pts is a flat list x,y,pressure,timeMs (css px). A cleared page is recorded as {clear:true}. */
 export interface StrokeRec { pen?: Pen; pts?: number[]; seed?: number; clear?: boolean; }
 
@@ -188,8 +190,8 @@ export class Engine {
   /** the dot at a sharp turn. A real corner gets the full dot; doubling back (scribbling a fill) only a faint one */
   private cornerDot() {
     const st = this.st!, pd = st.pend; if (!pd) return; st.pend = null;
-    const b = pd.back * pd.back * (3 - 2 * pd.back);
-    this.pool(pd.x * this.scale, pd.y * this.scale, Math.max(st.R * st.nib.dotR, st.R * 0.5 + 0.4 * this.scale) * (1 - 0.25 * b), pd.amt * st.dotK * (1 - 0.9 * b));
+    const b = st.pen.dots ? 0 : pd.back * pd.back * (3 - 2 * pd.back), D = st.pen.dots;
+    this.pool(pd.x * this.scale, pd.y * this.scale, Math.max(st.R * (D ? 1 : st.nib.dotR), st.R * 0.5 + 0.4 * this.scale) * (1 - 0.25 * b), D ? D : pd.amt * st.dotK * (1 - 0.9 * b));
   }
   /** call every frame while drawing: ink keeps flowing while the nib rests */
   tick(t: number) { const st = this.st; if (st && t - st.lastMove > 110) { st.dwelling = true; this.dwell(t); } }
@@ -258,8 +260,8 @@ export class Engine {
     if (!st.pen.erase) { // the dot where the nib lands, and a smaller one where it lifts
       const dwell0 = Math.min(400, (st.firstMoveT < 0 ? t : st.firstMoveT) - st.startT);
       const a = st.rec;
-      this.pool(a[0] * this.scale, a[1] * this.scale, st.R * (st.nib.dotR + dwell0 / 1100), st.nib.pool * st.dotK * (1 + dwell0 / 260));
-      if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * st.nib.dotR, st.nib.pool * st.dotK * (0.5 + 0.5 * Math.exp(-st.v / 0.5)));
+      this.pool(a[0] * this.scale, a[1] * this.scale, st.R * ((st.pen.dots ? 1 : st.nib.dotR) + dwell0 / 1100), st.pen.dots ? st.pen.dots * 0.8 : st.nib.pool * st.dotK * (1 + dwell0 / 260));
+      if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * (st.pen.dots ? 1 : st.nib.dotR), st.pen.dots ? st.pen.dots * 0.8 : st.nib.pool * st.dotK * (0.5 + 0.5 * Math.exp(-st.v / 0.5)));
     }
     this.commit();
     const rec: StrokeRec = { pen: st.pen, pts: st.rec.concat([st.rawX, st.rawY, st.press, t]), seed: st.seed };
