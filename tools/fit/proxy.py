@@ -41,8 +41,9 @@ class Renderer:
         """strokes: list of (ink index, radius in full px, control points tensor [K,2] full px).
         returns pass density per ink [n_inks, H, W] at the working resolution (H, W)."""
         H, W = self.H, self.W
-        curs, prevs, has_prev, inks, radii, centres = [], [], [], [], [], []
-        for ink, r, P in strokes:
+        curs, prevs, has_prev, inks, radii, centres, wts = [], [], [], [], [], [], []
+        for item in strokes:
+            ink, r, P = item[:3]; wt = item[3] if len(item) > 3 else None
             Pw = P * scale
             K = Pw.shape[0]
             if K < 2: Pw = torch.cat([Pw, Pw + 0.01]); K = 2
@@ -57,7 +58,8 @@ class Renderer:
             inks.append(torch.full((n,), ink, dtype=torch.long, device=self.dev))
             radii.append(torch.full((n,), r * scale, device=self.dev))
             centres.append(dense.mean(1).detach())
-        cur = torch.cat(curs); prev = torch.cat(prevs); hp = torch.cat(has_prev); ink = torch.cat(inks); rad = torch.cat(radii); cen = torch.cat(centres)
+            wts.append(wt.expand(n) if wt is not None else torch.ones(n, device=self.dev))
+        cur = torch.cat(curs); prev = torch.cat(prevs); hp = torch.cat(has_prev); ink = torch.cat(inks); rad = torch.cat(radii); cen = torch.cat(centres); wt = torch.cat(wts)
         # one crop size for all chunks: long enough for the longest chunk plus the tip
         seglen = (cur[:, 1, -1] - cur[:, 0, 0]).norm(dim=-1).detach()
         S = int(min(64, math.ceil(float(seglen.quantile(.98)) + 2 * float(rad.max()) + 4 * tau + 2)))
@@ -70,7 +72,7 @@ class Renderer:
             sl = slice(i, i + B); g = grid[sl]
             m = torch.sigmoid((rad[sl, None, None] - seg_dist(g, cur[sl, 0], cur[sl, 1])) / tau)
             mp = torch.sigmoid((rad[sl, None, None] - seg_dist(g, prev[sl, 0], prev[sl, 1])) / tau) * hp[sl, None, None]
-            c = m - torch.minimum(m, mp)
+            c = (m - torch.minimum(m, mp)) * wt[sl, None, None]
             xi = (g[..., 0] - .5).long(); yi = (g[..., 1] - .5).long()
             ok = (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
             idx = ink[sl, None, None] * H * W + yi.clamp(0, H - 1) * W + xi.clamp(0, W - 1)
