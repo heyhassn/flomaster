@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Flomaster (فلوماستر): a felt-tip pen drawing app with a GPU ink engine",
+  "description": "Flomaster: a felt-tip pen drawing app with a GPU ink engine",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
