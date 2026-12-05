@@ -114,7 +114,7 @@ function hatch(poly,col,o){
     for(const c of chains){
       const pts=[];let prev=null;
       for(const sg of c.segs){const L=D(sg.P,sg.Q);if(L<2)continue;const ux=(sg.Q[0]-sg.P[0])/L,uy=(sg.Q[1]-sg.P[1])/L,nx2=-uy*bowSign,ny2=ux*bowSign;
-        const e0=gauss()*size*.07+(o.over||0),e1=gauss()*size*.07+(o.over||0),P=[sg.P[0]-ux*e0,sg.P[1]-uy*e0],Q=[sg.Q[0]+ux*e1,sg.Q[1]+uy*e1],LL=L+e0+e1;
+        const sl=o.sloppy??.07,e0=gauss()*size*sl+(o.over||0),e1=gauss()*size*sl+(o.over||0),P=[sg.P[0]-ux*e0,sg.P[1]-uy*e0],Q=[sg.Q[0]+ux*e1,sg.Q[1]+uy*e1],LL=L+e0+e1;
         const sag=LL*LL/(8*Rp),k=Math.max(2,Math.ceil(LL/3));
         if(prev){const w=D(prev.Q,P),perp=Math.abs((P[0]-prev.Q[0])*(-prev.u[1])+(P[1]-prev.Q[1])*prev.u[0]),kk=Math.max(1.2,perp*.5);
           if(w>1.5){const c1=[prev.Q[0]+prev.u[0]*kk,prev.Q[1]+prev.u[1]*kk],c2=[P[0]+prev.u[0]*kk,P[1]+prev.u[1]*kk];
