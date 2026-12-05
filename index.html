@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#fdfdfb">
+<title>Flomaster · فلوماستر</title>
+</head>
+<body>
+<canvas id="paper"></canvas>
+<div id="ring" hidden></div>
+
+<header class="panel bar" id="bar">
+  <div class="brand" title="Flomaster"><span class="ar" lang="ar" dir="rtl">فلوماستر</span><span class="en">Flomaster</span></div>
+  <div class="seg" id="nibs" role="radiogroup" aria-label="Nib"></div>
+  <label class="slider" title="Line width"><span>Width</span><input id="size" type="range" step="0.5"><output id="sizeO"></output></label>
+  <label class="slider" title="How worn the pen is"><span>Pen</span><input id="wear" type="range" min="0" max="100" step="1"><output id="wearO"></output></label>
+  <div class="acts">
+    <button class="ib" id="eraser" aria-pressed="false" title="Eraser (E)" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M8 20h12M4.6 14.6l8.8-8.8a2 2 0 0 1 2.8 0l2 2a2 2 0 0 1 0 2.8L11.4 17.4 9.8 19H8.4l-3.8-3.6a.6.6 0 0 1 0-.8z"/></svg></button>
+    <button class="ib" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="ib" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button class="ib" id="clear" title="New page" aria-label="New page"><svg viewBox="0 0 24 24"><path d="M6 2.5h8l4.5 4.5v14.5H6zM14 2.5V7h4.5"/></svg></button>
+    <button class="ib" id="save" title="Save PNG (Ctrl+S). Shift-click for double size" aria-label="Save PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg></button>
+  </div>
+</header>
+
+<nav class="tray" id="tray" role="radiogroup" aria-label="Pens"></nav>
+<div class="fail" id="fail" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+// End-to-end check with real pointer input: draw, erase, undo/redo, clear, reload (drawing persists), mobile layout.
+const { chromium, devices } = require('playwright'); const path = require('node:path');
+(async () => { const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const url = 'file://' + path.resolve(__dirname, '../dist/index.html'), out = n => path.join(__dirname, 'out', n);
+const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 }); const p = await ctx.newPage();
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await p.goto(url); await p.waitForTimeout(400);
+const stroke = async (pts, steps = 8, hold = 0) => { await p.mouse.move(pts[0][0], pts[0][1]); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(q[0], q[1], { steps }); if (hold) await p.waitForTimeout(hold); await p.mouse.up(); };
+const hash = () => p.evaluate(() => { const E = window.flomaster.engine, gl = E.gl; E.show(); const a = new Uint8Array(E.W * 4 * 64); gl.bindFramebuffer(gl.FRAMEBUFFER, null); let h = 0; for (let y = 0; y < E.H; y += 64) { const n = Math.min(64, E.H - y); gl.readPixels(0, y, E.W, n, gl.RGBA, gl.UNSIGNED_BYTE, a); for (let i = 0; i < E.W * 4 * n; i += 7) h = (h * 31 + a[i]) | 0; } return h; });
+const blank = await hash();
+await stroke([[300, 300], [450, 240], [600, 340], [760, 260]]); const h1 = await hash();
+await p.click('.pen[data-i="4"]'); await p.click('[data-nib="broad"]');
+await stroke([[320, 420], [760, 440]]); const h2 = await hash();
+await p.click('.pen[data-i="8"]'); await stroke([[520, 200], [540, 520]], 8, 900);
+await p.keyboard.press('e'); await stroke([[400, 220], [420, 480]]); await p.keyboard.press('e'); const h4 = await hash();
+await p.screenshot({ path: out('app.png') });
+await p.keyboard.press('Control+z'); await p.keyboard.press('Control+z'); const u2 = await hash();
+await p.keyboard.press('Control+z'); const u1 = await hash();
+await p.keyboard.press('Control+Shift+z'); const r2 = await hash();
+await p.keyboard.press('Control+Shift+z'); await p.keyboard.press('Control+Shift+z'); const r4 = await hash();
+await p.click('#clear'); const c = await hash(); await p.keyboard.press('Control+z'); const uc = await hash();
+await p.waitForTimeout(700); await p.reload(); await p.waitForTimeout(600); const re = await hash();
+const perf = await p.evaluate(() => { const E = window.flomaster.engine; const t = performance.now(); E.begin(100, 650, .5, 0, { color: '#1e6fe0', nib: 'medium', size: 8, wear: .15 }); for (let i = 1; i < 300; i++) { E.move(100 + i * 3, 650 + Math.sin(i / 10) * 20, .5, i * 8); if (i % 4 === 0) { E.flush(); E.show(); } } E.end(2500); E.show(); E.gl.finish(); return performance.now() - t; });
+console.log(JSON.stringify({ drew: h1 !== blank, undoTwo: u2 === h2, undoThree: u1 === h1, redoOne: r2 === h2, redoAll: r4 === h4, cleared: c === blank, undoClear: uc === h4, persistedAfterReload: re !== blank, ms300moves: +perf.toFixed(1) }));
+const m = await b.newPage({ ...devices['iPhone 13'] }); m.on('pageerror', e => errs.push('mobile: ' + e.message)); await m.goto(url); await m.waitForTimeout(500); await m.screenshot({ path: out('mobile.png') });
+console.log(errs.join('\n') || 'no errors'); await b.close(); })();
