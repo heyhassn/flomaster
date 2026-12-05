@@ -2,3 +2,5 @@ node_modules
 dist
 tools/out
 *.log
+tools/copy/strokes.json
+tools/copy/_gen.js

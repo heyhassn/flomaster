@@ -116,6 +116,17 @@ export class Engine {
     gl.uniform1f(u.uPoolK, 1); gl.uniform1f(u.uCover, 0.65); gl.uniform1f(u.uErase, st?.pen.erase ? 1 : 0);
   }
 
+  // ---------------------------------------------------------------- one coat made of many strokes (scripted copies)
+  // Between beginLayer() and endLayer() strokes of one ink are gathered in the stroke buffer and dried onto the
+  // paper together, so where they touch they read as ONE coat, like a single marker pass.
+  private layer: { box: Box; k: number[]; pen: Pen } | null = null;
+  beginLayer() { this.layer = { box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, k: [0, 0, 0], pen: { color: '#000', nib: 'broad', size: 1, wear: 0 } }; }
+  endLayer() {
+    const L = this.layer; if (!L) return; this.layer = null;
+    if (L.box.x1 <= L.box.x0) return;
+    this.st = { box: L.box, k: L.k, pen: L.pen } as unknown as typeof this.st; this.commit(); this.st = null;
+  }
+
   // ---------------------------------------------------------------- drawing a stroke
   get drawing() { return !!this.st; }
   begin(x: number, y: number, p: number, t: number, pen: Pen, seed = (Math.random() * 1e6) | 0) {
@@ -219,7 +230,7 @@ export class Engine {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.prev); gl.uniform1i(u.uPrev, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.paper); gl.uniform1i(u.uPaper, 1);
     gl.uniform2f(u.uRes, this.W, this.H); gl.uniform1f(u.uPad, pad); gl.uniform1f(u.uPaperScale, this.paperScale);
-    gl.uniform1f(u.uSeed, (st.seed % 9973) / 97.3); gl.uniform1f(u.uGap, 3.2); gl.uniform1f(u.uDry, st.pen.erase ? 0 : st.pen.wear);
+    gl.uniform1f(u.uSeed, (st.seed % 9973) / 97.3); gl.uniform1f(u.uGap, this.layer ? 1e9 : 3.2); gl.uniform1f(u.uDry, st.pen.erase ? 0 : st.pen.wear);
     gl.uniform1f(u.uEdgeFine, nib.edge); gl.uniform1f(u.uAA, nib.aa);
     gl.uniform1f(u.uRim, st.pen.erase ? 0 : nib.rim); gl.uniform1f(u.uRimW, nib.rimW);
     gl.uniform1f(u.uLaneFreq, Math.max(1.4, (st.R / this.scale) * nib.lanes)); gl.uniform1f(u.uLaneAmp, st.pen.erase ? 0 : nib.laneAmp); gl.uniform1f(u.uSpot, st.pen.erase ? 0 : nib.slow); gl.uniform1f(u.uCap, st.pen.erase ? 1 : nib.cap); gl.uniform1f(u.uPx, this.scale); gl.uniform1f(u.uGrain, st.pen.erase ? 0 : nib.grain);
@@ -256,13 +267,14 @@ export class Engine {
     }
     if (st.s === 0 && st.last) this.pushSeg(st.last, st.last);
     this.flushBatch();
-    this.cornerDot();
-    if (!st.pen.erase) { // the dot where the nib lands, and a smaller one where it lifts
+    if (!this.layer) this.cornerDot();
+    if (!st.pen.erase && !this.layer) { // the dot where the nib lands, and a smaller one where it lifts
       const dwell0 = Math.min(400, (st.firstMoveT < 0 ? t : st.firstMoveT) - st.startT);
       const a = st.rec;
       this.pool(a[0] * this.scale, a[1] * this.scale, st.R * ((st.pen.dots ? 1 : st.nib.dotR) + dwell0 / 1100), st.pen.dots ? st.pen.dots * 0.8 : st.nib.pool * st.dotK * (1 + dwell0 / 260));
       if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * (st.pen.dots ? 1 : st.nib.dotR), st.pen.dots ? st.pen.dots * 0.8 : st.nib.pool * st.dotK * (0.5 + 0.5 * Math.exp(-st.v / 0.5)));
     }
+    if (this.layer) { const b = this.layer.box, sb = st.box; b.x0 = Math.min(b.x0, sb.x0); b.y0 = Math.min(b.y0, sb.y0); b.x1 = Math.max(b.x1, sb.x1); b.y1 = Math.max(b.y1, sb.y1); this.layer.k = st.k; this.layer.pen = st.pen; this.st = null; return null; }
     this.commit();
     const rec: StrokeRec = { pen: st.pen, pts: st.rec.concat([st.rawX, st.rawY, st.press, t]), seed: st.seed };
     this.st = null; this.strokes.push(rec); this.redoStrokes = []; this.dropRedo();
