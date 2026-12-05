@@ -79,7 +79,7 @@ export class Engine {
   private setup() {
     const gl = this.gl;
     const ink = ['uK', 'uTau', 'uPoolK', 'uCover', 'uErase'];
-    this.compile('seg', S.VS_SEG, S.FS_SEG, ['uRes', 'uPad', 'uPrev', 'uPaper', 'uPaperScale', 'uSeed', 'uGap', 'uDry', 'uEdgeFine', 'uAA', 'uRim', 'uRimW', 'uLaneFreq', 'uLaneAmp', 'uSpot', 'uCap', 'uPx']);
+    this.compile('seg', S.VS_SEG, S.FS_SEG, ['uRes', 'uPad', 'uPrev', 'uPaper', 'uPaperScale', 'uSeed', 'uGap', 'uDry', 'uEdgeFine', 'uAA', 'uRim', 'uRimW', 'uLaneFreq', 'uLaneAmp', 'uSpot', 'uCap', 'uPx', 'uGrain']);
     this.compile('pool', S.VS_POOL, S.FS_POOL, ['uRes', 'uC', 'uPaper', 'uPaperScale', 'uAmt', 'uPx']);
     this.compile('commit', S.VS_FULL, S.FS_COMMIT, ['uInk', 'uStroke', ...ink]);
     this.compile('copy', S.VS_FULL, S.FS_COPY, ['uTex', 'uOff']);
@@ -112,7 +112,7 @@ export class Engine {
   }
   private inkUniforms(name: string) {
     const gl = this.gl, u = this.uni[name], st = this.st;
-    gl.uniform3fv(u.uK, st ? st.k : [0, 0, 0]); gl.uniform1f(u.uTau, 0.66);
+    gl.uniform3fv(u.uK, st ? st.k : [0, 0, 0]); gl.uniform1f(u.uTau, 1.8);
     gl.uniform1f(u.uPoolK, 1); gl.uniform1f(u.uCover, 0.65); gl.uniform1f(u.uErase, st?.pen.erase ? 1 : 0);
   }
 
@@ -222,7 +222,7 @@ export class Engine {
     gl.uniform1f(u.uSeed, (st.seed % 9973) / 97.3); gl.uniform1f(u.uGap, 3.2); gl.uniform1f(u.uDry, st.pen.erase ? 0 : st.pen.wear);
     gl.uniform1f(u.uEdgeFine, nib.edge); gl.uniform1f(u.uAA, nib.aa);
     gl.uniform1f(u.uRim, st.pen.erase ? 0 : nib.rim); gl.uniform1f(u.uRimW, nib.rimW);
-    gl.uniform1f(u.uLaneFreq, Math.max(1.4, (st.R / this.scale) * nib.lanes)); gl.uniform1f(u.uLaneAmp, st.pen.erase ? 0 : nib.laneAmp); gl.uniform1f(u.uSpot, st.pen.erase ? 0 : nib.slow); gl.uniform1f(u.uCap, st.pen.erase ? 1 : nib.cap); gl.uniform1f(u.uPx, this.scale);
+    gl.uniform1f(u.uLaneFreq, Math.max(1.4, (st.R / this.scale) * nib.lanes)); gl.uniform1f(u.uLaneAmp, st.pen.erase ? 0 : nib.laneAmp); gl.uniform1f(u.uSpot, st.pen.erase ? 0 : nib.slow); gl.uniform1f(u.uCap, st.pen.erase ? 1 : nib.cap); gl.uniform1f(u.uPx, this.scale); gl.uniform1f(u.uGrain, st.pen.erase ? 0 : nib.grain);
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);

@@ -79,7 +79,7 @@ uniform float uPaperScale;
 uniform float uSeed;
 uniform float uGap;          // arc-length gap (nib radii) after which a re-pass counts as a new coat
 uniform float uDry;          // 0 new pen .. 1 dried-out pen
-uniform float uEdgeFine, uAA, uRim, uRimW, uLaneFreq, uLaneAmp, uSpot, uCap;
+uniform float uEdgeFine, uAA, uRim, uRimW, uLaneFreq, uLaneAmp, uSpot, uCap, uGrain;
 uniform float uPx;           // device px per css px
 out vec4 o;
 void main(){
@@ -117,7 +117,12 @@ void main(){
   float skip=smoothstep(.76-.28*dryness,.83-.28*dryness, lane+(pap.g-.5)*.08)*(.30+.65*dryness);
   // ink collects along the two sides of a wide stroke
   float rim=uRim*(1.-smoothstep(0.,uRimW*r,e))*step(0.,hr)*step(hr,1.);
-  float dens=w*(1.+rim)*(1.-streak)*(1.-skip);
+  // the ink soaks into the paper unevenly: a fine mottle, different for every stroke (so where two strokes
+  // cross the texture doubles up), plus a coarser blotch tied to the paper itself
+  vec2 gp=f/uPx;
+  float gr=vnoise2(gp*.38+uSeed*37.1)*.45+vnoise2(gp*.9+uSeed*11.3)*.35+vnoise2(gp*2.1+uSeed*5.7)*.2+(pap.g-.5)*.3;
+  float grain=1.-uGrain*(gr-.5)*3.;
+  float dens=w*(1.+rim)*(1.-streak)*(1.-skip)*grain;
   float nc=cov*max(dens,0.);
   // where the nib all but stops (corners, hesitations) it leaves a darker spot
   float spot=cov*smoothstep(1.+uSpot*.25,1.+uSpot*.8,w)*uSpot*.4;
