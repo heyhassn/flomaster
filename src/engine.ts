@@ -35,6 +35,7 @@ export class Engine {
     p0: [number, number] | null; p1: [number, number] | null; mid: [number, number] | null;
     last: Sample | null; s: number; v: number; press: number; rawT: number; rawX: number; rawY: number;
     lastMove: number; moved: boolean; box: Box; startT: number; firstMoveT: number; dwelling: boolean;
+    ax: number; ay: number; hx: number; hy: number; hasDir: boolean;
   } = null;
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, cssW: number, cssH: number, scale: number, readonly transparent = false) {
@@ -76,7 +77,7 @@ export class Engine {
   private setup() {
     const gl = this.gl;
     const ink = ['uK', 'uTau', 'uPoolK', 'uCover', 'uErase'];
-    this.compile('seg', S.VS_SEG, S.FS_SEG, ['uRes', 'uPad', 'uPrev', 'uPaper', 'uPaperScale', 'uSeed', 'uGap', 'uDry', 'uEdgeFine', 'uAA', 'uRim', 'uRimW', 'uLaneFreq', 'uLaneAmp', 'uSpot', 'uPx']);
+    this.compile('seg', S.VS_SEG, S.FS_SEG, ['uRes', 'uPad', 'uPrev', 'uPaper', 'uPaperScale', 'uSeed', 'uGap', 'uDry', 'uEdgeFine', 'uAA', 'uRim', 'uRimW', 'uLaneFreq', 'uLaneAmp', 'uSpot', 'uCap', 'uPx']);
     this.compile('pool', S.VS_POOL, S.FS_POOL, ['uRes', 'uC', 'uPaper', 'uPaperScale', 'uAmt', 'uPx']);
     this.compile('commit', S.VS_FULL, S.FS_COMMIT, ['uInk', 'uStroke', ...ink]);
     this.compile('copy', S.VS_FULL, S.FS_COPY, ['uTex', 'uOff']);
@@ -121,7 +122,7 @@ export class Engine {
     this.st = {
       pen: { ...pen }, nib, seed, R: Math.max(0.6, pen.size * this.scale * 0.5), k: pen.erase ? [0, 0, 0] : inkK(pen.color), rec: [x, y, p, t],
       p0: [x * this.scale, y * this.scale], p1: null, mid: null, last: null, s: 0, v: 0, press: p || 0.5, rawT: t, rawX: x, rawY: y,
-      lastMove: t, moved: false, box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, startT: t, firstMoveT: -1, dwelling: false,
+      lastMove: t, moved: false, box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, startT: t, firstMoveT: -1, dwelling: false, ax: x, ay: y, hx: 0, hy: 0, hasDir: false,
     };
     const st = this.st;
     this.emit(st.p0![0], st.p0![1]); this.flushBatch();
@@ -137,7 +138,7 @@ export class Engine {
   private wetness() { const st = this.st!, v = st.v; return 1 + st.nib.slow * Math.exp(-v / 0.1) - 0.12 * Math.min(1, v / 2.4); }
   private emit(x: number, y: number, rOver?: number, wOver?: number) {
     const st = this.st!, L = st.last, r = rOver ?? this.radius(), w = wOver ?? this.wetness();
-    if (!L) { st.last = { x, y, r, w, s: 0 }; this.pushSeg(st.last, st.last); return; }
+    if (!L) { st.last = { x, y, r, w, s: 0 }; return; }   // nothing is inked until the pen moves or lifts (a tap leaves a round dot)
     const d = Math.hypot(x - L.x, y - L.y); if (d < 0.05) return;
     const cur: Sample = { x, y, r, w, s: st.s + d }; st.s += d;
     this.pushSeg(L, cur); st.last = cur; this.batchLen += d;
@@ -167,6 +168,12 @@ export class Engine {
     if (st.dwelling) { this.dwell(t); st.dwelling = false; }
     if (!st.moved) { st.moved = true; st.firstMoveT = t; }
     st.lastMove = t;
+    // a sharp turn: the nib pivots on the spot and leaves a dot (the corners of a drawn house, the ends of a zig-zag)
+    { const ax = x - st.ax, ay = y - st.ay, al = Math.hypot(ax, ay);
+      if (al >= Math.max(2.5, st.pen.size * 0.5)) { const ux = ax / al, uy = ay / al;
+        if (st.hasDir && ux * st.hx + uy * st.hy < 0.6 && !st.pen.erase)
+          this.pool(st.ax * this.scale, st.ay * this.scale, Math.max(st.R * st.nib.dotR, st.R * 0.5 + 0.4 * this.scale), st.nib.corner * (1 - 0.35 * Math.min(1, st.v / 1.5)));
+        st.hx = ux; st.hy = uy; st.hasDir = true; st.ax = x; st.ay = y; } }
     const P: [number, number] = [x * this.scale, y * this.scale];
     // smooth pen path: quadratic curves through the midpoints of the raw samples
     if (!st.p1) { st.p1 = P; return; }
@@ -204,7 +211,7 @@ export class Engine {
     gl.uniform1f(u.uSeed, (st.seed % 9973) / 97.3); gl.uniform1f(u.uGap, 3.2); gl.uniform1f(u.uDry, st.pen.erase ? 0 : st.pen.wear);
     gl.uniform1f(u.uEdgeFine, nib.edge); gl.uniform1f(u.uAA, nib.aa);
     gl.uniform1f(u.uRim, st.pen.erase ? 0 : nib.rim); gl.uniform1f(u.uRimW, nib.rimW);
-    gl.uniform1f(u.uLaneFreq, Math.max(1.4, (st.R / this.scale) * nib.lanes)); gl.uniform1f(u.uLaneAmp, st.pen.erase ? 0 : nib.laneAmp); gl.uniform1f(u.uSpot, st.pen.erase ? 0 : nib.slow); gl.uniform1f(u.uPx, this.scale);
+    gl.uniform1f(u.uLaneFreq, Math.max(1.4, (st.R / this.scale) * nib.lanes)); gl.uniform1f(u.uLaneAmp, st.pen.erase ? 0 : nib.laneAmp); gl.uniform1f(u.uSpot, st.pen.erase ? 0 : nib.slow); gl.uniform1f(u.uCap, st.pen.erase ? 1 : nib.cap); gl.uniform1f(u.uPx, this.scale);
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);
@@ -236,12 +243,13 @@ export class Engine {
         }
       }
     }
+    if (st.s === 0 && st.last) this.pushSeg(st.last, st.last);
     this.flushBatch();
     if (!st.pen.erase) { // the dot where the nib lands, and a smaller one where it lifts
       const dwell0 = Math.min(400, (st.firstMoveT < 0 ? t : st.firstMoveT) - st.startT);
       const a = st.rec;
-      this.pool(a[0] * this.scale, a[1] * this.scale, st.R * (1.02 + dwell0 / 1100), st.nib.pool * (1 + dwell0 / 260));
-      if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * 0.98, st.nib.pool * (0.45 + 0.55 * Math.exp(-st.v / 0.5)));
+      this.pool(a[0] * this.scale, a[1] * this.scale, st.R * (st.nib.dotR + dwell0 / 1100), st.nib.pool * (1 + dwell0 / 260));
+      if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * st.nib.dotR, st.nib.pool * (0.5 + 0.5 * Math.exp(-st.v / 0.5)));
     }
     this.commit();
     const rec: StrokeRec = { pen: st.pen, pts: st.rec.concat([st.rawX, st.rawY, st.press, t]), seed: st.seed };

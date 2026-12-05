@@ -79,7 +79,7 @@ uniform float uPaperScale;
 uniform float uSeed;
 uniform float uGap;          // arc-length gap (nib radii) after which a re-pass counts as a new coat
 uniform float uDry;          // 0 new pen .. 1 dried-out pen
-uniform float uEdgeFine, uAA, uRim, uRimW, uLaneFreq, uLaneAmp, uSpot;
+uniform float uEdgeFine, uAA, uRim, uRimW, uLaneFreq, uLaneAmp, uSpot, uCap;
 uniform float uPx;           // device px per css px
 out vec4 o;
 void main(){
@@ -93,6 +93,13 @@ void main(){
   float len=sqrt(bb);
   float lat = len>1e-3 ? (ba.x*pa.y-ba.y*pa.x)/len : (pa.x+pa.y)*.7071;
   float u = lat/max(r,.5);
+  // blunt ends: a felt tip is a stubby cone, not a ball. The leading end of every segment and the very
+  // start of the stroke are flattened; joints stay closed because the next segment's rounded back covers them
+  if(len>1e-3 && (hr>1. || (hr<0. && vP0.w<=1e-4))){
+    float ax=(hr>1.? hr-1. : -hr)*len;
+    float k=uCap*(.85+.3*hash1(uSeed+step(1.,hr)*3.1));
+    d=sqrt(ax*ax/(k*k)+lat*lat);
+  }
 
   vec4 pap=texture(uPaper,f*uPaperScale);
   // a clean edge: the line wobbles with the hand, the ink itself does not fray
