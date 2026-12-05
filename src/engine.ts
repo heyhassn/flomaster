@@ -35,7 +35,7 @@ export class Engine {
     p0: [number, number] | null; p1: [number, number] | null; mid: [number, number] | null;
     last: Sample | null; s: number; v: number; press: number; rawT: number; rawX: number; rawY: number;
     lastMove: number; moved: boolean; box: Box; startT: number; firstMoveT: number; dwelling: boolean;
-    ax: number; ay: number; hx: number; hy: number; hasDir: boolean; pend: null | { x: number; y: number; hx: number; hy: number; amt: number; dist: number; back: number };
+    ax: number; ay: number; hx: number; hy: number; hasDir: boolean; dotK: number; pend: null | { x: number; y: number; hx: number; hy: number; amt: number; dist: number; back: number };
   } = null;
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, cssW: number, cssH: number, scale: number, readonly transparent = false) {
@@ -122,7 +122,7 @@ export class Engine {
     this.st = {
       pen: { ...pen }, nib, seed, R: Math.max(0.6, pen.size * this.scale * 0.5), k: pen.erase ? [0, 0, 0] : inkK(pen.color), rec: [x, y, p, t],
       p0: [x * this.scale, y * this.scale], p1: null, mid: null, last: null, s: 0, v: 0, press: p || 0.5, rawT: t, rawX: x, rawY: y,
-      lastMove: t, moved: false, box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, startT: t, firstMoveT: -1, dwelling: false, ax: x, ay: y, hx: 0, hy: 0, hasDir: false, pend: null,
+      lastMove: t, moved: false, box: { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, startT: t, firstMoveT: -1, dwelling: false, ax: x, ay: y, hx: 0, hy: 0, hasDir: false, dotK: Math.max(0, Math.min(1, (9 - pen.size) / 6)) * 0.6, pend: null,
     };
     const st = this.st;
     this.emit(st.p0![0], st.p0![1]); this.flushBatch();
@@ -135,7 +135,7 @@ export class Engine {
     return Math.max(0.5, r);
   }
   /** slow = wetter (the nib has time to give up ink), fast = leaner */
-  private wetness() { const st = this.st!, v = st.v; return 1 + st.nib.slow * Math.exp(-v / 0.1) - 0.12 * Math.min(1, v / 2.4); }
+  private wetness() { const st = this.st!, v = st.v; return 1 + st.nib.slow * (0.3 + 0.7 * st.dotK / 0.6) * Math.exp(-v / 0.1) - 0.12 * Math.min(1, v / 2.4); }
   private emit(x: number, y: number, rOver?: number, wOver?: number) {
     const st = this.st!, L = st.last, r = rOver ?? this.radius(), w = wOver ?? this.wetness();
     if (!L) { st.last = { x, y, r, w, s: 0 }; return; }   // nothing is inked until the pen moves or lifts (a tap leaves a round dot)
@@ -189,7 +189,7 @@ export class Engine {
   private cornerDot() {
     const st = this.st!, pd = st.pend; if (!pd) return; st.pend = null;
     const b = pd.back * pd.back * (3 - 2 * pd.back);
-    this.pool(pd.x * this.scale, pd.y * this.scale, Math.max(st.R * st.nib.dotR, st.R * 0.5 + 0.4 * this.scale) * (1 - 0.25 * b), pd.amt * (1 - 0.9 * b));
+    this.pool(pd.x * this.scale, pd.y * this.scale, Math.max(st.R * st.nib.dotR, st.R * 0.5 + 0.4 * this.scale) * (1 - 0.25 * b), pd.amt * st.dotK * (1 - 0.9 * b));
   }
   /** call every frame while drawing: ink keeps flowing while the nib rests */
   tick(t: number) { const st = this.st; if (st && t - st.lastMove > 110) { st.dwelling = true; this.dwell(t); } }
@@ -258,8 +258,8 @@ export class Engine {
     if (!st.pen.erase) { // the dot where the nib lands, and a smaller one where it lifts
       const dwell0 = Math.min(400, (st.firstMoveT < 0 ? t : st.firstMoveT) - st.startT);
       const a = st.rec;
-      this.pool(a[0] * this.scale, a[1] * this.scale, st.R * (st.nib.dotR + dwell0 / 1100), st.nib.pool * (1 + dwell0 / 260));
-      if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * st.nib.dotR, st.nib.pool * (0.5 + 0.5 * Math.exp(-st.v / 0.5)));
+      this.pool(a[0] * this.scale, a[1] * this.scale, st.R * (st.nib.dotR + dwell0 / 1100), st.nib.pool * st.dotK * (1 + dwell0 / 260));
+      if (st.moved && st.last) this.pool(st.last.x, st.last.y, st.last.r * st.nib.dotR, st.nib.pool * st.dotK * (0.5 + 0.5 * Math.exp(-st.v / 0.5)));
     }
     this.commit();
     const rec: StrokeRec = { pen: st.pen, pts: st.rec.concat([st.rawX, st.rawY, st.press, t]), seed: st.seed };

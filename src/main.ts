@@ -1,13 +1,12 @@
 import './style.css';
 import { Engine, type Pen, type StrokeRec } from './engine';
 import { INKS, NIBS, type NibName } from './pens';
-import { PenSound } from './sound';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 const KEY = 'flomaster:v1';
 
-interface State { ink: number; nib: NibName; size: Record<NibName, number>; wear: number; erase: boolean; sound: boolean; }
-const state: State = { ink: 15, nib: 'medium', size: { fine: NIBS.fine.size, medium: NIBS.medium.size, broad: NIBS.broad.size, brush: NIBS.brush.size }, wear: 15, erase: false, sound: true };
+interface State { ink: number; nib: NibName; size: Record<NibName, number>; wear: number; erase: boolean; }
+const state: State = { ink: 15, nib: 'medium', size: { fine: NIBS.fine.size, medium: NIBS.medium.size, broad: NIBS.broad.size, brush: NIBS.brush.size }, wear: 15, erase: false };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY + ':ui') || '{}')); } catch { /* first run */ }
 const saveUi = () => { try { localStorage.setItem(KEY + ':ui', JSON.stringify(state)); } catch { /* private mode */ } };
 
@@ -17,7 +16,6 @@ const cssW = Math.max(screen.width, innerWidth), cssH = Math.max(screen.height, 
 const scale = Math.min(Math.max(2, devicePixelRatio || 1), Math.sqrt(14e6 / (cssW * cssH)));
 canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
 
-const sound = new PenSound();
 let engine: Engine;
 try { engine = new Engine(canvas, cssW, cssH, scale); }
 catch (e) { const f = $('#fail'); f.hidden = false; f.textContent = 'Flomaster needs WebGL2 to draw. ' + (e as Error).message; throw e; }
@@ -43,7 +41,7 @@ try {
 } catch { /* nothing saved */ }
 
 // ---------------------------------------------------------------- pointer
-let active: number | null = null, raf = 0, sx = 0, sy = 0, st = 0;
+let active: number | null = null, raf = 0;
 const ring = $('#ring');
 function ringAt(e: PointerEvent) {
   if (e.pointerType === 'touch') { ring.hidden = true; return; }
@@ -51,7 +49,7 @@ function ringAt(e: PointerEvent) {
   ring.hidden = false; ring.classList.toggle('erase', state.erase);
   ring.style.width = ring.style.height = d + 'px'; ring.style.left = e.clientX + 'px'; ring.style.top = e.clientY + 'px';
 }
-function loop() { engine.flush(); engine.show(); if (active !== null) { engine.tick(performance.now()); sound.tick(); raf = requestAnimationFrame(loop); } }
+function loop() { engine.flush(); engine.show(); if (active !== null) { engine.tick(performance.now()); raf = requestAnimationFrame(loop); } }
 canvas.addEventListener('pointerdown', e => {
   if (active !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
   e.preventDefault();
@@ -59,17 +57,14 @@ canvas.addEventListener('pointerdown', e => {
   active = e.pointerId;
   const pen = penNow();
   engine.begin(e.clientX, e.clientY, e.pressure || 0.5, e.timeStamp, { ...pen, pressure: e.pointerType === 'pen' });
-  sx = e.clientX; sy = e.clientY; st = e.timeStamp;
-  sound.setEnabled(state.sound); sound.down(e.clientX / innerWidth, { size: pen.size, wear: pen.wear, erase: !!pen.erase });
   cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
 });
 canvas.addEventListener('pointermove', e => {
   ringAt(e); if (e.pointerId !== active) return;
   const list = e.getCoalescedEvents?.() ?? [];
   for (const c of list.length ? list : [e]) engine.move(c.clientX, c.clientY, c.pressure || 0.5, c.timeStamp);
-  const dt = e.timeStamp - st; if (dt > 0) { sound.move(e.clientX / innerWidth, Math.hypot(e.clientX - sx, e.clientY - sy) / dt); sx = e.clientX; sy = e.clientY; st = e.timeStamp; }
 });
-const up = (e: PointerEvent) => { if (e.pointerId !== active) return; sound.up(); engine.end(e.timeStamp); active = null; engine.show(); sync(); persist(); };
+const up = (e: PointerEvent) => { if (e.pointerId !== active) return; engine.end(e.timeStamp); active = null; engine.show(); sync(); persist(); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 canvas.addEventListener('pointerleave', () => { if (active === null) ring.hidden = true; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -97,7 +92,6 @@ function sync() {
   const sz = Math.max(nib.min, Math.min(nib.max, state.size[state.nib])); state.size[state.nib] = sz;
   sizeI.value = String(Math.round(1000 * Math.log(sz / nib.min) / Math.log(nib.max / nib.min)));   // logarithmic: fine control at the thin end
   $('#sizeO').textContent = (sz * 0.26).toFixed(sz < 8 ? 1 : 0) + 'mm';
-  $('#sound').setAttribute('aria-pressed', String(state.sound));
   wearI.value = String(state.wear); $('#wearO').textContent = state.wear < 25 ? 'New' : state.wear < 55 ? 'Used' : state.wear < 80 ? 'Worn' : 'Dry';
   $('#eraser').setAttribute('aria-pressed', String(state.erase));
   $<HTMLButtonElement>('#undo').disabled = !engine.canUndo; $<HTMLButtonElement>('#redo').disabled = !engine.canRedo;
@@ -105,7 +99,6 @@ function sync() {
 }
 nibs.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; state.nib = b.dataset.nib as NibName; state.erase = false; sync(); });
 sizeI.addEventListener('input', () => { const n = NIBS[state.nib]; state.size[state.nib] = Math.round(n.min * Math.pow(n.max / n.min, +sizeI.value / 1000) * 10) / 10; sync(); });
-$('#sound').addEventListener('click', () => { state.sound = !state.sound; sound.setEnabled(state.sound); sync(); });
 wearI.addEventListener('input', () => { state.wear = +wearI.value; sync(); });
 $('#eraser').addEventListener('click', () => { state.erase = !state.erase; sync(); });
 const undo = () => { if (active === null && engine.undo()) { engine.show(); sync(); persist(); } };
@@ -139,7 +132,6 @@ addEventListener('keydown', e => {
   if (mod && k === 's') { e.preventDefault(); savePNG(e.shiftKey ? 2 : 1); return; }
   if (mod) return;
   if (k === 'e') { state.erase = !state.erase; sync(); }
-  else if (k === 'm') { state.sound = !state.sound; sound.setEnabled(state.sound); sync(); }
   else if (k === ']' || k === '[') { const n = NIBS[state.nib]; state.size[state.nib] = Math.max(n.min, Math.min(n.max, Math.round(state.size[state.nib] * (k === ']' ? 1.15 : 1 / 1.15) * 10) / 10)); sync(); }
   else if (k >= '1' && k <= '4') { state.nib = (Object.keys(NIBS) as NibName[])[+k - 1]; state.erase = false; sync(); }
 });
@@ -147,7 +139,7 @@ sync();
 
 // for tests and scripted drawing
 declare global { interface Window { flomaster: unknown } }
-window.flomaster = { engine, state, INKS, NIBS, Engine, sync, sound };
+window.flomaster = { engine, state, INKS, NIBS, Engine, sync };
 
 // installable + offline when served from a site (skipped when the single file is opened from disk)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* offline support is optional */ }); });

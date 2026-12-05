@@ -24,8 +24,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 .ib{height:34px;width:34px;border-radius:9px;display:grid;place-items:center}
 .ib:hover{background:rgba(20,20,30,.06)}
 .ib[aria-pressed=true]{background:rgba(20,20,30,.12)}
-#sound[aria-pressed=true]{background:none}#sound[aria-pressed=true]:hover{background:rgba(20,20,30,.06)}
-#sound .off{display:none}#sound[aria-pressed=false] .off{display:inline}#sound[aria-pressed=false] .waves{display:none}#sound[aria-pressed=false]{color:var(--muted)}
 .ib:disabled{opacity:.3;cursor:default;background:none}
 .ib svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 

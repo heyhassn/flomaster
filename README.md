@@ -35,7 +35,6 @@ The engine is WebGL2 (`src/engine.ts`, `src/shaders.ts`).
 ## Controls
 
 Pens are in the tray at the bottom. `1`–`4` choose the nib, `[` `]` change width, `E` is the eraser,
-`M` turns the pen sound on or off,
 `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo, `Ctrl+S` saves a PNG (`Shift` for double size).
 
 ## Tests
@@ -44,7 +43,6 @@ Pens are in the tray at the bottom. `1`–`4` choose the nib, `[` `]` change wid
 npm run build
 node tools/shots.cjs sheet   # scripted calibration sheet -> tools/out/sheet.png
 node tools/app.cjs           # real pointer input: draw, erase, undo/redo, clear, reload, mobile
-node tools/sound.cjs         # the pen sound plays while drawing, stops on lift, and mutes
 ```
 
 Both need Playwright with Chromium available to Node.
