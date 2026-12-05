@@ -4,3 +4,4 @@ tools/out
 *.log
 tools/copy/strokes.json
 tools/copy/_gen.js
+tools/copy/strokes2.json

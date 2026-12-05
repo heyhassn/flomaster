@@ -1,10 +1,14 @@
-# Copy a marker drawing stroke-for-stroke: per marker colour, follow the direction the original strokes run
-# (structure tensor of the image) with evenly spaced streamlines that stay inside the inked area, so the copy
-# covers exactly what the original covers. Darker two-coat areas get a second pass on top.
+# Copy a marker drawing with the Flomaster engine, the way the markers themselves could have drawn it.
+#   one marker = one colour and ONE tip width (measured from the drawing, never changed per stroke)
+#   the centre of the tip only travels where the whole tip fits inside the original's ink, along the direction
+#   the original strokes run (structure tensor), so the copy inks the same paper the original inked
+#   all strokes of one marker dry as one coat (engine layer), and a second coat goes where the original is darker
+# usage: python3 flow.py drawing.png strokes.json [coat2 families, e.g. skin,hair]
 import sys, json, numpy as np, cv2
 from PIL import Image
+from skimage.morphology import skeletonize
 src, out = sys.argv[1], sys.argv[2]
-PEN = float(sys.argv[3]) if len(sys.argv) > 3 else 24
+COAT2 = set((sys.argv[3] if len(sys.argv) > 3 else 'skin').split(','))
 rng = np.random.default_rng(3)
 im = np.asarray(Image.open(src).convert('RGB')).astype(np.float32); H, W, _ = im.shape
 R, G, B = im[..., 0], im[..., 1], im[..., 2]; L = (R + G + B) / 3
@@ -16,91 +20,92 @@ maroon = ink & ~orange & ~purple
 yy, xx = np.mgrid[0:H, 0:W]
 face = maroon & (L < 105) & (xx > 412) & (xx < 716) & (yy > 445) & (yy < 960)
 hair = maroon & ~face & (yy < 760)
-def mean(m): return [int(v) for v in im[m].mean(0)] if m.any() else None
-fams = [  # name, coat-1 mask, coat-2 mask, colour (one coat on white), pen
-  ('skin', orange, orange & (Gs < 124), '#fa8915', PEN),
-  ('hair', hair, None, '#5e2329', PEN),
-  ('coat', purple, None, '#5f4e68', PEN),
-  ('dark', face, None, '#45192a', PEN * .8)]
-print('dark mean', mean(face))
+COL = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
+fams = [('skin', orange, orange & (Gs < 124), COL.get('skin', '#fa8915')),
+        ('hair', hair, hair & (Ls < 62), COL.get('hair', '#5e2329')),
+        ('coat', purple, purple & (Ls < 88), COL.get('coat', '#5f4e68')),
+        ('dark', face, None, COL.get('dark', '#45192a'))]
 def clean(m, k=3, amin=40):
     m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m, 8)
     keep = np.zeros(n, bool); keep[1:] = st[1:, cv2.CC_STAT_AREA] > amin
-    m = keep[lab].astype(np.float32)
-    return cv2.GaussianBlur(m, (0, 0), 1.6) > .5   # smooth the jaggy edge
-def orient(mask, gray):
-    # stroke direction = perpendicular to the dominant gradient (edges of strokes and of overlaps)
-    g = np.where(mask, gray, 255).astype(np.float32)
-    g = cv2.GaussianBlur(g, (0, 0), 1.5)
+    return cv2.GaussianBlur(keep[lab].astype(np.float32), (0, 0), 1.6) > .5
+def tip(mask):
+    # the marker's width: the most common half-width along the middle of its thin lines
+    dt = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5); v = dt[skeletonize(mask)]
+    v = v[(v > 4) & (v < 18)]; h = np.bincount(np.round(v * 2).astype(int)); return float(np.argmax(h) / 2)
+def orient(mask):
+    g = cv2.GaussianBlur(np.where(mask, L, 255).astype(np.float32), (0, 0), 1.5)
     gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3); gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
     J = [cv2.GaussianBlur(a, (0, 0), 9) for a in (gx * gx, gx * gy, gy * gy)]
     th = 0.5 * np.arctan2(2 * J[1], J[0] - J[2]) + np.pi / 2
     return np.cos(th), np.sin(th)
-def streams(mask, ox, oy, sep, pen):
-    r = pen / 2
-    inside = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5)
-    occ = np.zeros((H, W), np.uint8); res = []
-    ys, xs = np.nonzero(mask); order = rng.permutation(len(xs))
-    # seed from the deepest points first, so wide areas are laid out before slivers
-    order = order[np.argsort(-inside[ys[order], xs[order]], kind='stable')]
-    stop_in = max(1.0, min(r * .55, 6))
-    def ok(x, y):
-        xi, yi = int(round(x)), int(round(y))
-        return 0 <= xi < W and 0 <= yi < H and inside[yi, xi] >= stop_in * .0 + 1 and not occ[yi, xi]
-    seedmin = 1.5
-    for k in order[::3]:
-        x0, y0 = float(xs[k]), float(ys[k])
-        if occ[ys[k], xs[k]] or inside[ys[k], xs[k]] < seedmin: continue
-        line = [(x0, y0)]
+def disc_cover(strokes, r):
+    c = np.zeros((H, W), np.uint8)
+    for a in strokes: cv2.polylines(c, [np.round(a).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=int(round(2 * r)))
+    for a in strokes: cv2.circle(c, (int(round(a[0][0])), int(round(a[0][1]))), int(round(r)), 1, -1); cv2.circle(c, (int(round(a[-1][0])), int(round(a[-1][1]))), int(round(r)), 1, -1)
+    return c > 0
+def streams(dom, ox, oy, sep, seeds, occ):
+    res = []
+    ys, xs = np.nonzero(seeds); order = rng.permutation(len(xs))
+    for k in order:
+        if occ[ys[k], xs[k]]: continue
+        x0, y0 = float(xs[k]), float(ys[k]); line = [(x0, y0)]
         for sgn in (1, -1):
-            x, y = x0, y0; px, py = None, None; seg = []
-            for _ in range(900):
-                xi, yi = int(round(x)), int(round(y))
-                dx, dy = ox[yi, xi], oy[yi, xi]
-                if px is not None and dx * px + dy * py < 0: dx, dy = -dx, -dy
+            x, y = x0, y0; px = py = None; seg = []
+            for _ in range(1500):
+                xi, yi = int(round(x)), int(round(y)); dx, dy = ox[yi, xi], oy[yi, xi]
                 if px is None: dx, dy = dx * sgn, dy * sgn
-                # mid-point step for smoother curves
-                mx, my = x + dx, y + dy; mi, mj = int(round(mx)), int(round(my))
+                elif dx * px + dy * py < 0: dx, dy = -dx, -dy
+                mi, mj = int(round(x + dx)), int(round(y + dy))
                 if not (0 <= mi < W and 0 <= mj < H): break
                 ex, ey = ox[mj, mi], oy[mj, mi]
                 if ex * dx + ey * dy < 0: ex, ey = -ex, -ey
-                nx, ny = x + 2 * ex, y + 2 * ey
-                if not ok(nx, ny): break
+                nx, ny = x + 2 * ex, y + 2 * ey; ni, nj = int(round(nx)), int(round(ny))
+                if not (0 <= ni < W and 0 <= nj < H) or not dom[nj, ni]: break
                 seg.append((nx, ny)); px, py = ex, ey; x, y = nx, ny
             line = (seg[::-1] + line) if sgn < 0 else (line + seg)
         a = np.array(line)
-        if len(a) < 3:
-            if inside[ys[k], xs[k]] < r * .5: continue
-            a = np.array([[x0 - .5, y0], [x0 + .5, y0]])
-        # pull the ends back so the round end of the pen lands on the inked edge, not past it
-        def trim(a):
-            while len(a) > 3 and inside[int(round(a[-1][1])), int(round(a[-1][0]))] < r * .6: a = a[:-1]
-            return a
-        a = trim(trim(a[::-1])[::-1]) if len(a) > 3 else a
-        w = float(np.median([inside[int(round(p[1])), int(round(p[0]))] for p in a]))
-        size = float(np.clip(2 * w * 1.08, 6, pen))
-        res.append({'pts': np.round(a[::2] if len(a) > 4 else a, 1).tolist(), 'size': round(size, 1), '_a': a})
+        if len(a) == 1: a = np.array([[x0 - .4, y0], [x0 + .4, y0]])
+        res.append(a)
         cv2.polylines(occ, [np.round(a).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=max(2, int(sep)))
-    # keep long strokes first; a short stroke stays only if it inks a fair amount of paper nobody else did
-    res.sort(key=lambda t: -len(t['_a'])); cov = np.zeros((H, W), np.uint8); keep = []
-    for t in res:
-        a = t.pop('_a'); L = float(np.sum(np.hypot(*np.diff(a, axis=0).T))) if len(a) > 1 else 0
-        tmp = np.zeros((H, W), np.uint8); cv2.polylines(tmp, [np.round(a).astype(np.int32).reshape(-1, 1, 2)], False, 1, thickness=max(1, int(t['size'])))
-        new = int(((tmp > 0) & (cov == 0) & mask).sum()); area = int((tmp > 0).sum()) or 1
-        if new < area * .04: continue
-        if t['size'] < 9 and L < 10: continue
-        cov |= tmp; keep.append(t)
+        cv2.circle(occ, (int(x0), int(y0)), max(1, int(sep / 2)), 1, -1)
+    return res
+def fill(mask, r, ox, oy):
+    inside = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5)
+    ridge = skeletonize(mask) & (inside >= r * .3)
+    dom = (inside >= r * .82) | cv2.dilate(ridge.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & (inside >= r * .3)
+    strokes = streams(dom, ox, oy, r * 1.0, dom, np.zeros((H, W), np.uint8))
+    # whatever the tip could still reach and nobody inked: add strokes there
+    for it in range(3):
+        cov = disc_cover(strokes, r); miss = mask & ~cov
+        if miss.sum() < 30: break
+        near = cv2.dilate(miss.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(2 * r), int(2 * r)))).astype(bool)
+        extra = streams(dom, ox, oy, r * .8, dom & near, cov.astype(np.uint8) * 0 + (~near).astype(np.uint8))
+        good = []
+        for a in extra:
+            c1 = disc_cover([a], r); new = int((c1 & miss).sum())
+            if new > r * r * .15: good.append(a); miss &= ~c1
+        if not good: break
+        strokes += good
+    # drop strokes that add nothing, longest first keeps the long gestures
+    strokes.sort(key=lambda a: -len(a)); cov = np.zeros((H, W), bool); keep = []
+    for a in strokes:
+        c1 = disc_cover([a], r); new = int((c1 & ~cov & mask).sum())
+        if new < r * r * .12: continue
+        cov |= c1; keep.append(a)
     return keep
 data = []
-for name, m1, m2, col, pen in fams:
-    m1 = clean(m1, 5 if name in ('hair', 'dark') else 3, 120)
-    if col is None: col = '#%02x%02x%02x' % tuple(int(v * .97) for v in mean(m1))
-    ox, oy = orient(m1, L)
-    s1 = streams(m1, ox, oy, pen * .42, pen)
-    s2 = streams(clean(m2 & m1, 5, 220), ox, oy, pen * .42, pen) if m2 is not None else []
-    print(name, col, len(s1), '+', len(s2))
-    data.append({'name': name, 'color': col, 'strokes': s1})
-    if s2: data.append({'name': name + '2', 'color': col, 'strokes': s2})
+for name, m1, m2, col in fams:
+    r = tip(cv2.morphologyEx(m1.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0)
+    m1 = clean(m1, 5 if name in ('hair', 'dark') else 3, 400 if name == 'dark' else 120)
+    ox, oy = orient(m1)
+    s1 = fill(m1, r, ox, oy)
+    data.append({'name': name, 'color': col, 'size': 2 * r, 'strokes': [np.round(a[::2] if len(a) > 4 else a, 1).tolist() for a in s1]})
+    n2 = 0
+    if m2 is not None and name in COAT2:
+        s2 = fill(clean(m2 & m1, 5, 220), r, ox, oy); n2 = len(s2)
+        data.append({'name': name + '2', 'color': col, 'size': 2 * r, 'strokes': [np.round(a[::2] if len(a) > 4 else a, 1).tolist() for a in s2]})
+    print(name, 'tip', 2 * r, 'px', len(s1), '+', n2, 'strokes')
 json.dump({'W': W, 'H': H, 'fams': data}, open(out, 'w'))
