@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const fs = require('node:fs'); const
 (async () => { const d = __dirname, rd = f => fs.readFileSync(path.join(d, f), 'utf8'); const [scene, out, opts] = process.argv.slice(2);
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const o0 = JSON.parse(opts || '{}');
-const p = await b.newPage({ viewport: { width: o0.W || 1706, height: o0.H || 956 }, deviceScaleFactor: 2 });
+const p = await b.newPage({ viewport: { width: o0.W || 1706, height: o0.H || 956 }, deviceScaleFactor: o0.DPR || 2 });
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 await p.goto('file://' + path.resolve(d, '../../dist/index.html')); await p.waitForTimeout(400);
 await p.evaluate(o => Object.assign(window, o), o0);

@@ -16,6 +16,17 @@ def resample(poly, sp):
     s = np.linspace(0, d[-1], n)
     return np.c_[np.interp(s, d, a[:, 0]), np.interp(s, d, a[:, 1])]
 
+def export(P, r, step=2.0, ext=.55):
+    # dense points so the engine's midpoint smoothing follows the fitted polyline; ends pushed out a little
+    # because the engine's nib end is blunt (shorter) where the proxy's is round
+    a = np.asarray(P, float)
+    if len(a) >= 2:
+        t0 = a[0] - a[1]; t1 = a[-1] - a[-2]
+        n0 = np.linalg.norm(t0); n1 = np.linalg.norm(t1)
+        if n0 > 1e-3: a[0] = a[0] + t0 / n0 * r * ext
+        if n1 > 1e-3: a[-1] = a[-1] + t1 / n1 * r * ext
+    return np.round(resample(a, step), 1).tolist()
+
 def load_target(path, size=None):
     im = Image.open(path).convert('RGB')
     if size and im.size != tuple(size): im = im.resize(tuple(size), Image.LANCZOS)

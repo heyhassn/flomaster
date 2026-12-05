@@ -8,7 +8,7 @@ import sys, json, math, time, numpy as np, torch, torch.nn.functional as F, cv2
 from PIL import Image
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from proxy import Renderer, hex2rgb
-from fit import resample, load_target
+from fit import resample, load_target, export
 
 def save_png(img, paper, path):
     Image.fromarray((img.detach().clamp(0, 1).permute(1, 2, 0).numpy() * paper * 255).astype(np.uint8)).save(path)
@@ -89,7 +89,7 @@ def main(tgt_path, init_path, col_path, out_path, out_col, preview, plan=None):
         save_png(img, paper, preview)
     out = {'W': W0, 'H': H0, 'fams': []}
     by = {}
-    for i, r, sp, P, e in S: by.setdefault(i, []).append(np.round(P.detach().numpy(), 1).tolist())
+    for i, r, sp, P, e in S: by.setdefault(i, []).append(export(P.detach().numpy(), r))
     for i, n in enumerate(inks): out['fams'].append({'name': n, 'size': rad[n] * 2, 'strokes': by.get(i, [])})
     json.dump(out, open(out_path, 'w'))
     kk = K.detach().clamp(0, 6).numpy()
