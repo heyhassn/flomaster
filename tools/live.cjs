@@ -1,0 +1,21 @@
+// Check a deployed copy: node tools/live.cjs https://example.vercel.app/
+const { chromium, devices } = require('playwright'); const path = require('node:path');
+(async () => { const url = process.argv[2]; const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const out = n => path.join(__dirname, 'out', n), errs = [];
+const c = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 }); const p = await c.newPage();
+p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('requestfailed', r => errs.push('failed: ' + r.url()));
+const res = await p.goto(url, { waitUntil: 'load', timeout: 60000 }); await p.waitForTimeout(2500);
+const info = await p.evaluate(async () => { const F = window.flomaster; const man = await fetch('/manifest.webmanifest').then(r => r.ok ? r.json() : null).catch(() => null);
+  const sw = await Promise.race([navigator.serviceWorker.ready.then(r => !!r.active), new Promise(r => setTimeout(() => r(false), 4000))]);
+  const icons = await Promise.all(['/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/icon.svg'].map(u => fetch(u).then(r => r.ok)));
+  return { engine: !!(F && F.engine), scale: F && F.engine.scale, manifest: man && man.short_name, serviceWorker: sw, icons: icons.every(Boolean), title: document.title }; });
+const stroke = async (pg, pts) => { await pg.mouse.move(pts[0][0], pts[0][1]); await pg.mouse.down(); for (const q of pts.slice(1)) await pg.mouse.move(q[0], q[1], { steps: 8 }); await pg.mouse.up(); };
+await stroke(p, [[300, 320], [460, 250], [620, 360], [800, 280]]); await p.click('.pen[data-i="4"]'); await stroke(p, [[340, 460], [800, 440]]);
+await p.screenshot({ path: out('live.png') });
+await c.setOffline(true); await p.reload().catch(() => {}); await p.waitForTimeout(1200);
+const offline = await p.evaluate(() => !!(window.flomaster && window.flomaster.engine)).catch(() => false); await c.setOffline(false);
+const mc = await b.newContext({ ...devices['iPhone 13'] }); const m = await mc.newPage(); m.on('pageerror', e => errs.push('mobile: ' + e.message));
+await m.goto(url, { waitUntil: 'load', timeout: 60000 }); await m.waitForTimeout(1500);
+await m.touchscreen.tap(200, 300); await m.screenshot({ path: out('live-mobile.png') });
+const mob = await m.evaluate(() => ({ engine: !!(window.flomaster && window.flomaster.engine), barW: document.querySelector('#bar').getBoundingClientRect().width, vw: innerWidth, trayScroll: document.querySelector('#tray').scrollWidth > innerWidth }));
+console.log(JSON.stringify({ status: res.status(), ...info, loadsOffline: offline, mobile: mob })); console.log(errs.join('\n') || 'no errors'); await b.close(); })();
