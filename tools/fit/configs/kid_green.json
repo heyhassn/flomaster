@@ -1,0 +1,6 @@
+{"markers": [
+  {"name": "green",   "colour": "#16c149", "style": "fill",     "rule": "(G > R + 25) & (G > B + 20)", "two": "Gs < 170"},
+  {"name": "dark",    "colour": "#5f3747", "style": "scribble", "rule": "(L < 130) & (R < 170) & ~green", "two": "Ls < 45", "k": 5},
+  {"name": "outline", "colour": "#f35c06", "style": "line",     "rule": "(R > 180) & (G < 135) & (B < 80) & ~dark & ~green"},
+  {"name": "skin",    "colour": "#faa530", "style": "fill",     "rule": "(R > 180) & (G >= 135) & (B < 170) & ~green & ~dark & ~outline"}
+]}
