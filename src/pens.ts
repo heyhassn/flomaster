@@ -1,57 +1,38 @@
-// The Flomaster box: 24 fibre-tip colours, and the nibs they can be drawn with.
+// The Flomaster box: 24 washable fibre-tip colours, and the nibs they can be drawn with.
 export type NibName = 'fine' | 'medium' | 'broad' | 'brush';
 
 export interface Nib {
   label: string;
   size: number;        // default line width, css px
   min: number; max: number;
-  edgeFib: number;     // how far paper fibres push the edge in and out (css px)
-  edgeFine: number;
-  aa: number;          // edge transition width (css px): small = crisp
-  wick: number;        // length of the tiny hairs along fibres (css px)
-  rim: number; rimW: number;   // richer ink along the edge
-  mot: number;         // blotchiness from the paper
-  laneFreq: number;    // dry fibre lanes across the nib
-  tooth: number;       // paper tooth skipped when dry
+  edge: number;        // tiny irregularity of the edge (css px); the line itself stays clean
+  aa: number;          // edge transition width (css px)
+  rim: number; rimW: number;   // ink collecting along the sides: strength, and width as a fraction of the nib radius
+  lanes: number;       // fibre lanes per css px of nib radius
+  laneAmp: number;     // how visible the lanes are on a new pen
   pool: number;        // dot left where the nib lands and lifts
+  slow: number;        // how much darker the line gets where the hand slows (thin nibs show it most)
   speedW: number;      // line thins with speed
   press: number;       // line follows stylus pressure
   taper: number;       // flick at the end of a fast stroke
 }
 
 export const NIBS: Record<NibName, Nib> = {
-  fine:   { label: 'Fine',   size: 3.5, min: 1, max: 16,  edgeFib: 0.55, edgeFine: 0.3,  aa: 0.6, wick: 0.9, rim: 0.10, rimW: 1.0, mot: 0.05, laneFreq: 1.6, tooth: 0.5, pool: 0.14, speedW: 0.05, press: 0.2, taper: 0.2 },
-  medium: { label: 'Medium', size: 8,   min: 2, max: 48, edgeFib: 0.7,  edgeFine: 0.4,  aa: 0.6, wick: 1.1, rim: 0.14, rimW: 1.8, mot: 0.07, laneFreq: 3.2, tooth: 0.7, pool: 0.16, speedW: 0.07, press: 0.25, taper: 0.25 },
-  broad:  { label: 'Broad',  size: 20,  min: 6, max: 110, edgeFib: 1.1,  edgeFine: 0.5,  aa: 0.7, wick: 1.3, rim: 0.16, rimW: 2.4, mot: 0.08, laneFreq: 6.5, tooth: 0.8, pool: 0.12, speedW: 0.04, press: 0.15, taper: 0.15 },
-  brush:  { label: 'Brush',  size: 13,  min: 3, max: 80, edgeFib: 0.8,  edgeFine: 0.4,  aa: 0.6, wick: 1.1, rim: 0.12, rimW: 1.6, mot: 0.06, laneFreq: 4.5, tooth: 0.8, pool: 0.12, speedW: 0.5,  press: 0.9, taper: 0.9 },
+  fine:   { label: 'Fine',   size: 3.5, min: 1, max: 16,  edge: 0.3,  aa: 0.55, rim: 0,    rimW: 0.3,  lanes: 0.5,  laneAmp: 0.05, pool: 0.34, slow: 0.5, speedW: 0,    press: 0.15, taper: 0 },
+  medium: { label: 'Medium', size: 8,   min: 2, max: 48,  edge: 0.35, aa: 0.55, rim: 0.10, rimW: 0.3,  lanes: 0.55, laneAmp: 0.11, pool: 0.2, slow: 0.34, speedW: 0.03, press: 0.2,  taper: 0 },
+  broad:  { label: 'Broad',  size: 22,  min: 6, max: 110, edge: 0.4,  aa: 0.6,  rim: 0.14, rimW: 0.22, lanes: 0.5,  laneAmp: 0.17, pool: 0.04, slow: 0.12, speedW: 0.03, press: 0.15, taper: 0.1 },
+  brush:  { label: 'Brush',  size: 13,  min: 3, max: 80,  edge: 0.35, aa: 0.55, rim: 0.10, rimW: 0.25, lanes: 0.55, laneAmp: 0.14, pool: 0.06, slow: 0.15, speedW: 0.5,  press: 0.9,  taper: 0.9 },
 };
 
 export interface Ink { name: string; hex: string; }
 
-// colours as they look as one coat on white paper
+// colours as one coat looks on white paper: washable ink is translucent, so these are a little lighter
+// than the cap; a second pass deepens them
 export const INKS: Ink[] = [
-  { name: 'Black', hex: '#1b1b1d' },
-  { name: 'Grey', hex: '#8f9094' },
-  { name: 'Brown', hex: '#8a4b2a' },
-  { name: 'Maroon', hex: '#b01f3a' },
-  { name: 'Red', hex: '#f0283a' },
-  { name: 'Scarlet', hex: '#fb4c20' },
-  { name: 'Orange', hex: '#fc8a1e' },
-  { name: 'Apricot', hex: '#ffc46a' },
-  { name: 'Yellow', hex: '#ffe22e' },
-  { name: 'Lime', hex: '#b9e02c' },
-  { name: 'Green', hex: '#1fb561' },
-  { name: 'Forest', hex: '#12814e' },
-  { name: 'Teal', hex: '#0f9fb4' },
-  { name: 'Aqua', hex: '#6fdcdc' },
-  { name: 'Sky', hex: '#58b4ff' },
-  { name: 'Blue', hex: '#1e6fe0' },
-  { name: 'Navy', hex: '#2233c8' },
-  { name: 'Violet', hex: '#7a4fe0' },
-  { name: 'Purple', hex: '#a23cc4' },
-  { name: 'Magenta', hex: '#f52fc0' },
-  { name: 'Pink', hex: '#ff7fb0' },
-  { name: 'Skin', hex: '#f6c9a4' },
-  { name: 'Cream', hex: '#f1e6cf' },
-  { name: 'Silver', hex: '#c9cacc' },
+  { name: 'Black', hex: '#26262a' }, { name: 'Grey', hex: '#9a9ba0' }, { name: 'Brown', hex: '#9a5a34' }, { name: 'Maroon', hex: '#b8324a' },
+  { name: 'Red', hex: '#ee3b3b' }, { name: 'Scarlet', hex: '#f55a2c' }, { name: 'Orange', hex: '#f9922e' }, { name: 'Apricot', hex: '#fbc777' },
+  { name: 'Yellow', hex: '#fbe53c' }, { name: 'Lime', hex: '#b5dc3a' }, { name: 'Green', hex: '#3fbf62' }, { name: 'Forest', hex: '#1f8d55' },
+  { name: 'Teal', hex: '#1fa6b3' }, { name: 'Aqua', hex: '#74d8d6' }, { name: 'Sky', hex: '#62b4f2' }, { name: 'Blue', hex: '#3f6fd8' },
+  { name: 'Navy', hex: '#3a3fc0' }, { name: 'Violet', hex: '#7c56d6' }, { name: 'Purple', hex: '#a14bc0' }, { name: 'Magenta', hex: '#ee45b8' },
+  { name: 'Pink', hex: '#f886b4' }, { name: 'Skin', hex: '#f4c9a6' }, { name: 'Cream', hex: '#f0e5cf' }, { name: 'Silver', hex: '#c8c9cc' },
 ];

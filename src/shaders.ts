@@ -29,18 +29,28 @@ float vnoise2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 // The same dye saturates (a second coat darkens, a third barely), a different dye still takes fully.
 const INK_FN = `
 uniform vec3 uK;        // absorbance of one coat of the pen's ink
-uniform float uTau;     // how quickly coats of the same ink saturate
-uniform float uPoolK;   // strength of resting pools
+uniform float uTau;     // how quickly coats of the same ink saturate (a 2nd pass adds ~1/5, a 3rd almost nothing)
+uniform float uPoolK;   // strength of the dots where the nib paused
+uniform float uCover;   // how much a different ink on top hides what is under it
 uniform float uErase;
 float coats(float n){ return (1.-exp(-n/uTau))/(1.-exp(-1./uTau)); }
+// Washable fibre-tip ink: coats of the same colour saturate quickly; a different colour LAYERS over what is
+// there (it partly hides it) instead of multiplying with it, weighted by how strong the two inks are:
+// dark over light dominates, light over dark hardly registers, and nothing collapses to black.
 vec3 layInk(vec3 A, vec4 st){
-  float D = st.r + st.a*uPoolK;
-  if(D<=0.) return A;
-  if(uErase>.5) return A*(1.-clamp(D*1.4,0.,1.));
-  float kk = dot(uK,uK)+1e-6, aa = dot(A,A)+1e-6;
-  float c = dot(A,uK)/sqrt(kk*aa);            // how alike is the ink already there
-  float m = max(0., dot(A,uK)/kk) * c*c;      // coats of this same ink already on the paper
-  return A + uK*(coats(m+D)-coats(m));
+  float D=st.r, P=st.a;
+  if(D<=0. && P<=0.) return A;
+  if(uErase>.5) return A*(1.-clamp((D+P)*1.4,0.,1.));
+  float kk=dot(uK,uK)+1e-6, aa=dot(A,A)+1e-6;
+  float c=dot(A,uK)/sqrt(kk*aa);
+  float same=smoothstep(.985,.999,c);
+  float m=max(0.,dot(A,uK)/kk)*same;                    // coats of this same ink already down
+  float sn=(uK.r+uK.g+uK.b)/3., so=(A.r+A.g+A.b)/3.;
+  float t=smoothstep(.25,.75, sn/(sn+so+1e-4));          // 0: weak ink over strong .. 1: strong over weak
+  float diff=(1.-same)*smoothstep(.02,.25,so);
+  float rho=uCover*t*diff;
+  float addf=mix(1., mix(.3,1.,t), diff);
+  return A*(1.-rho*min(D,1.)) + uK*((coats(m+D)-coats(m))*addf + P*uPoolK);
 }
 `;
 
@@ -64,12 +74,12 @@ void main(){
 export const FS_SEG = COMMON + NOISE + `
 in vec4 vP0; in vec4 vP1; in vec2 vW;
 uniform sampler2D uPrev;     // STROKE as it was before this batch
-uniform sampler2D uPaper;    // r fibres, g grain, b mottle, a mid noise (tiles)
-uniform float uPaperScale;   // paper texels per device px
+uniform sampler2D uPaper;
+uniform float uPaperScale;
 uniform float uSeed;
 uniform float uGap;          // arc-length gap (nib radii) after which a re-pass counts as a new coat
-uniform float uDry;          // 0 fresh pen .. 1 worn pen
-uniform float uEdgeFib, uEdgeFine, uAA, uWick, uRim, uRimW, uMot, uLaneFreq, uTooth;
+uniform float uDry;          // 0 new pen .. 1 dried-out pen
+uniform float uEdgeFine, uAA, uRim, uRimW, uLaneFreq, uLaneAmp, uSpot;
 uniform float uPx;           // device px per css px
 out vec4 o;
 void main(){
@@ -78,35 +88,37 @@ void main(){
   float hr=bb>1e-6? dot(pa,ba)/bb : 0.; float h=clamp(hr,0.,1.);
   vec2 q=pa-ba*h; float d=length(q);
   float r=mix(vP0.z,vP1.z,h), s=mix(vP0.w,vP1.w,h), w=mix(vW.x,vW.y,h);
-  float side = (ba.x*pa.y-ba.y*pa.x)<0.? -1.:1.;
-  float u = side*d/max(r,.5);
+  // position across the nib. Measured sideways from the path (also inside the round joints), so the
+  // nib's fibre lanes run unbroken along the whole stroke
+  float len=sqrt(bb);
+  float lat = len>1e-3 ? (ba.x*pa.y-ba.y*pa.x)/len : (pa.x+pa.y)*.7071;
+  float u = lat/max(r,.5);
 
   vec4 pap=texture(uPaper,f*uPaperScale);
-  vec4 pap2=texture(uPaper,f*uPaperScale*.37+vec2(.31,.73));
-  // the edge follows the paper fibres: crisp, with tiny hairs where a fibre wicks ink outwards
-  float e=(r-d) + (pap.r-.5)*uEdgeFib*uPx + (pap.g-.5)*uEdgeFine*uPx + (pap2.a-.5)*uEdgeFib*.6*uPx;
+  // a clean edge: the line wobbles with the hand, the ink itself does not fray
+  float e=(r-d) + (pap.g-.5)*uEdgeFine*uPx;
   float cov=clamp(e/(uAA*uPx)+.5,0.,1.);
-  float wick=smoothstep(.86,.97,pap.r)*clamp(1.+e/(uWick*uPx),0.,1.)*.32;
-  cov=max(cov,wick*step(e,0.));
   if(cov<=0.002) discard;
 
-  // body: flat, slightly richer along the edge where ink collects
-  float rim=uRim*(1.-smoothstep(0.,uRimW*uPx,e))*step(0.,hr)*step(hr,1.);
-  // dry lanes from the felt fibres (only as the pen wears, or on fast strokes)
-  float dryness=clamp(uDry + (1.-w)*1.6,0.,1.);
-  float lane=vnoise1(u*uLaneFreq+uSeed*13.7 + .15*vnoise1(s*.11+uSeed));
-  float lanemask=smoothstep(.80-.22*dryness,.86-.22*dryness,lane);
-  float dash=smoothstep(.42,.56,vnoise2(vec2(s*.085, floor(u*uLaneFreq+uSeed*13.7)*7.31+uSeed)));
-  float streak=lanemask*dash*smoothstep(.12,.5,dryness)*(1.-smoothstep(.82,1.,abs(u)));
-  // paper tooth the nib skips over when it is dry
-  float tooth=smoothstep(.93-.3*dryness,1.-.3*dryness, pap.g*.55+pap.r*.45)*uTooth*smoothstep(.05,.5,dryness);
-  float dens=w*(1.+rim)*(1.-.9*streak)*(1.-.85*tooth)*(1.+(pap.b-.5)*uMot);
+  // the felt tip is a bundle of fibres: some carry more ink than others, so every stroke has lighter and
+  // darker lanes along its length. They drift only slowly, and widen into pale skips as the pen dries or flies
+  float dryness=clamp(uDry + (1.-w)*1.1,0.,1.);
+  float a1=vnoise2(vec2(u*uLaneFreq+uSeed*13.7, s*.012+uSeed));
+  float a2=vnoise1(u*uLaneFreq*2.7+uSeed*5.1);
+  float lane=a1*.65+a2*.35;
+  float streak=uLaneAmp*(1.+2.4*dryness)*(lane-.5)*2.;
+  float skip=smoothstep(.76-.28*dryness,.83-.28*dryness, lane+(pap.g-.5)*.08)*(.30+.65*dryness);
+  // ink collects along the two sides of a wide stroke
+  float rim=uRim*(1.-smoothstep(0.,uRimW*r,e))*step(0.,hr)*step(hr,1.);
+  float dens=w*(1.+rim)*(1.-streak)*(1.-skip);
   float nc=cov*max(dens,0.);
+  // where the nib all but stops (corners, hesitations) it leaves a darker spot
+  float spot=cov*smoothstep(1.+uSpot*.25,1.+uSpot*.8,w)*uSpot*1.3;
 
   vec4 P=texelFetch(uPrev,ivec2(f),0);
   bool again = P.r>0.004 && (s-P.b)>uGap;
   float pc=P.r-P.g;
-  o = again ? vec4(P.r+nc, P.r, s, 0.) : vec4(P.g+max(pc,nc), P.g, s, 0.);
+  o = again ? vec4(P.r+nc, P.r, s, spot) : vec4(P.g+max(pc,nc), P.g, s, spot);
 }`;
 
 export const VS_POOL = COMMON + `
@@ -121,7 +133,7 @@ out vec4 o;
 void main(){
   vec2 f=gl_FragCoord.xy; float d=length(f-uC.xy);
   vec4 pap=texture(uPaper,f*uPaperScale);
-  float e=uC.z-d+(pap.r-.5)*1.6*uPx+(pap.g-.5)*.8*uPx;
+  float e=uC.z-d+(pap.g-.5)*.5*uPx;
   float c=clamp(e/(1.2*uPx)+.5,0.,1.);
   // a pool is darkest toward its rim, where the ink dries last
   float ring=.8+.35*smoothstep(uC.z*.2,uC.z*.95,d);
@@ -154,6 +166,7 @@ void main(){
   vec3 A=texelFetch(uInk,p,0).rgb;
   if(uLive>.5) A=layInk(A, texelFetch(uStroke,p,0));
   vec4 pap=texture(uPaper,f*uPaperScale);
+  A=3.3*(1.-exp(-A/3.3));
   vec3 T=exp(-A);
   if(uAlphaOut>.5){ float m=min(T.r,min(T.g,T.b)), a=1.-m; o = a<.004? vec4(0.) : vec4((T-m)/a*a, a); return; }
   float shade=1.-.012*(pap.b-.5)-.010*(pap.g-.5);

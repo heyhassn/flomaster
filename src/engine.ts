@@ -75,8 +75,8 @@ export class Engine {
   }
   private setup() {
     const gl = this.gl;
-    const ink = ['uK', 'uTau', 'uPoolK', 'uErase'];
-    this.compile('seg', S.VS_SEG, S.FS_SEG, ['uRes', 'uPad', 'uPrev', 'uPaper', 'uPaperScale', 'uSeed', 'uGap', 'uDry', 'uEdgeFib', 'uEdgeFine', 'uAA', 'uWick', 'uRim', 'uRimW', 'uMot', 'uLaneFreq', 'uTooth', 'uPx']);
+    const ink = ['uK', 'uTau', 'uPoolK', 'uCover', 'uErase'];
+    this.compile('seg', S.VS_SEG, S.FS_SEG, ['uRes', 'uPad', 'uPrev', 'uPaper', 'uPaperScale', 'uSeed', 'uGap', 'uDry', 'uEdgeFine', 'uAA', 'uRim', 'uRimW', 'uLaneFreq', 'uLaneAmp', 'uSpot', 'uPx']);
     this.compile('pool', S.VS_POOL, S.FS_POOL, ['uRes', 'uC', 'uPaper', 'uPaperScale', 'uAmt', 'uPx']);
     this.compile('commit', S.VS_FULL, S.FS_COMMIT, ['uInk', 'uStroke', ...ink]);
     this.compile('copy', S.VS_FULL, S.FS_COPY, ['uTex', 'uOff']);
@@ -109,8 +109,8 @@ export class Engine {
   }
   private inkUniforms(name: string) {
     const gl = this.gl, u = this.uni[name], st = this.st;
-    gl.uniform3fv(u.uK, st ? st.k : [0, 0, 0]); gl.uniform1f(u.uTau, 1.25);
-    gl.uniform1f(u.uPoolK, 1); gl.uniform1f(u.uErase, st?.pen.erase ? 1 : 0);
+    gl.uniform3fv(u.uK, st ? st.k : [0, 0, 0]); gl.uniform1f(u.uTau, 0.66);
+    gl.uniform1f(u.uPoolK, 1); gl.uniform1f(u.uCover, 0.65); gl.uniform1f(u.uErase, st?.pen.erase ? 1 : 0);
   }
 
   // ---------------------------------------------------------------- drawing a stroke
@@ -133,7 +133,8 @@ export class Engine {
     if (st.pen.nib === 'brush') r *= Math.min(1, 0.45 + st.s / (st.R * 5));
     return Math.max(0.5, r);
   }
-  private wetness() { const v = this.st!.v; return 1 + 0.14 * Math.exp(-v / 0.25) - 0.1 * Math.min(1, v / 2.6); }
+  /** slow = wetter (the nib has time to give up ink), fast = leaner */
+  private wetness() { const st = this.st!, v = st.v; return 1 + st.nib.slow * Math.exp(-v / 0.1) - 0.12 * Math.min(1, v / 2.4); }
   private emit(x: number, y: number, rOver?: number, wOver?: number) {
     const st = this.st!, L = st.last, r = rOver ?? this.radius(), w = wOver ?? this.wetness();
     if (!L) { st.last = { x, y, r, w, s: 0 }; this.pushSeg(st.last, st.last); return; }
@@ -185,7 +186,7 @@ export class Engine {
   private flushBatch() {
     const st = this.st; if (!st || !this.nseg) return;
     const gl = this.gl, n = this.nseg, f = this.seg, u = this.uni.seg, nib = st.nib;
-    const b: Box = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, pad = (nib.wick + nib.edgeFib + 2) * this.scale + 2;
+    const b: Box = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, pad = 2 * this.scale + 2;
     for (let i = 0; i < n; i++) { const o = i * SEG_FLOATS, r = Math.max(f[o + 2], f[o + 6]) * 1.25 + pad;
       b.x0 = Math.min(b.x0, f[o] - r, f[o + 4] - r); b.y0 = Math.min(b.y0, f[o + 1] - r, f[o + 5] - r); b.x1 = Math.max(b.x1, f[o] + r, f[o + 4] + r); b.y1 = Math.max(b.y1, f[o + 1] + r, f[o + 5] + r); }
     const x0 = Math.max(0, Math.floor(b.x0)), y0 = Math.max(0, Math.floor(b.y0)), x1 = Math.min(this.W, Math.ceil(b.x1)), y1 = Math.min(this.H, Math.ceil(b.y1));
@@ -201,9 +202,9 @@ export class Engine {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.paper); gl.uniform1i(u.uPaper, 1);
     gl.uniform2f(u.uRes, this.W, this.H); gl.uniform1f(u.uPad, pad); gl.uniform1f(u.uPaperScale, this.paperScale);
     gl.uniform1f(u.uSeed, (st.seed % 9973) / 97.3); gl.uniform1f(u.uGap, 3.2); gl.uniform1f(u.uDry, st.pen.erase ? 0 : st.pen.wear);
-    gl.uniform1f(u.uEdgeFib, nib.edgeFib); gl.uniform1f(u.uEdgeFine, nib.edgeFine); gl.uniform1f(u.uAA, nib.aa); gl.uniform1f(u.uWick, st.pen.erase ? 0.01 : nib.wick);
-    gl.uniform1f(u.uRim, st.pen.erase ? 0 : nib.rim); gl.uniform1f(u.uRimW, nib.rimW); gl.uniform1f(u.uMot, st.pen.erase ? 0 : nib.mot);
-    gl.uniform1f(u.uLaneFreq, nib.laneFreq); gl.uniform1f(u.uTooth, nib.tooth); gl.uniform1f(u.uPx, this.scale);
+    gl.uniform1f(u.uEdgeFine, nib.edge); gl.uniform1f(u.uAA, nib.aa);
+    gl.uniform1f(u.uRim, st.pen.erase ? 0 : nib.rim); gl.uniform1f(u.uRimW, nib.rimW);
+    gl.uniform1f(u.uLaneFreq, Math.max(1.4, (st.R / this.scale) * nib.lanes)); gl.uniform1f(u.uLaneAmp, st.pen.erase ? 0 : nib.laneAmp); gl.uniform1f(u.uSpot, st.pen.erase ? 0 : nib.slow); gl.uniform1f(u.uPx, this.scale);
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);
