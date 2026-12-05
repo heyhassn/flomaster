@@ -138,3 +138,6 @@ sync();
 // for tests and scripted drawing
 declare global { interface Window { flomaster: unknown } }
 window.flomaster = { engine, state, INKS, NIBS, Engine, sync };
+
+// installable + offline when served from a site (skipped when the single file is opened from disk)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* offline support is optional */ }); });

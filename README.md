@@ -13,6 +13,11 @@ npm run dev        # develop
 npm run build      # -> dist/index.html, one self-contained file that works offline
 ```
 
+## Deploy
+
+The repository is set up for Vercel (`vercel.json`): import it at vercel.com/new and every push to `main`
+deploys. When served from a site the app is installable (Add to Home Screen / Install app) and works offline.
+
 ## How the ink works
 
 The engine is WebGL2 (`src/engine.ts`, `src/shaders.ts`).
