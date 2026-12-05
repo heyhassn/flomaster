@@ -64,11 +64,14 @@ def draw(mask, two, r, name):
         return all(at(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n)[1] >= P['inside'] for k in range(n + 1))
     disc = (dk / dk.sum()).astype(np.float32); fit = cv2.filter2D(mask.astype(np.float32), -1, disc)
     N0 = int(r / P['step']) + 1; LOOK = N0 + max(3, int(r * 1.3 / P['step']))
-    strokes = []
-    while len(strokes) < 400:
-        gain = cv2.filter2D(np.clip(rem, 0, 1), -1, disc) * (fit > .8)
+    strokes = []; phase = 1; FIT = .8; tries = 0
+    while len(strokes) < 400 and tries < 900:
+        tries += 1
+        gain = cv2.filter2D(np.clip(rem, 0, 1), -1, disc) * (fit > FIT)
         y, x = np.unravel_index(np.argmax(gain), gain.shape)
-        if gain[y, x] < P['gmin']: break
+        if gain[y, x] < (P['gmin'] if phase == 1 else .2):
+            if phase == 2: break
+            phase = 2; FIT = .6; continue     # second sweep: short strokes into the gaps the long ones left
         x, y = float(x), float(y)
         cand = [FT[int(y), int(x)] + a for a in (0, math.pi)] + list(np.linspace(0, 2 * math.pi, 16, endpoint=False))
         sc = [(ahead(x, y, t, 1, LOOK) or -9) for t in cand]; th = cand[int(np.argmax(sc))]
@@ -111,7 +114,7 @@ def draw(mask, two, r, name):
             x, y = qx, qy
         a = np.array(path); L_ = float(np.sum(np.hypot(*np.diff(a, axis=0).T))) if len(a) > 1 else 0
         rem -= cur; cur[:] = 0
-        if L_ >= r * 1.5: strokes.append(a)
+        if L_ >= (r * 1.5 if phase == 1 else r * .6): strokes.append(a)
     return strokes
 data = []
 for name, m, two, k in FAMS:
