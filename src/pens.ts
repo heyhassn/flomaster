@@ -21,9 +21,9 @@ export interface Nib {
 }
 
 export const NIBS: Record<NibName, Nib> = {
-  fine:   { label: 'Fine',   size: 3.5, min: 1, max: 16,  edge: 0.3,  aa: 0.55, rim: 0,    rimW: 0.3,  lanes: 0.5,  laneAmp: 0.05, pool: 0.7, corner: 1.1, dotR: 1.32, cap: 0.7, slow: 0.6, speedW: 0,    press: 0.15, taper: 0 },
-  medium: { label: 'Medium', size: 8,   min: 2, max: 48,  edge: 0.35, aa: 0.55, rim: 0.10, rimW: 0.3,  lanes: 0.55, laneAmp: 0.11, pool: 0.4, corner: 0.6, dotR: 1.06, cap: 0.55, slow: 0.4, speedW: 0.03, press: 0.2,  taper: 0 },
-  broad:  { label: 'Broad',  size: 22,  min: 6, max: 110, edge: 0.4,  aa: 0.6,  rim: 0.14, rimW: 0.22, lanes: 0.5,  laneAmp: 0.17, pool: 0.05, corner: 0.1, dotR: 0.55, cap: 0.42, slow: 0.12, speedW: 0.03, press: 0.15, taper: 0.1 },
+  fine:   { label: 'Fine',   size: 3.5, min: 1, max: 16,  edge: 0.3,  aa: 0.55, rim: 0,    rimW: 0.3,  lanes: 0.5,  laneAmp: 0.05, pool: 1.2, corner: 1.9, dotR: 1.45, cap: 0.7, slow: 0.6, speedW: 0,    press: 0.15, taper: 0 },
+  medium: { label: 'Medium', size: 8,   min: 2, max: 48,  edge: 0.35, aa: 0.55, rim: 0.10, rimW: 0.3,  lanes: 0.55, laneAmp: 0.11, pool: 0.65, corner: 1.0, dotR: 1.15, cap: 0.55, slow: 0.4, speedW: 0.03, press: 0.2,  taper: 0 },
+  broad:  { label: 'Broad',  size: 22,  min: 6, max: 110, edge: 0.4,  aa: 0.6,  rim: 0.14, rimW: 0.22, lanes: 0.5,  laneAmp: 0.17, pool: 0.06, corner: 0.18, dotR: 0.55, cap: 0.42, slow: 0.12, speedW: 0.03, press: 0.15, taper: 0.1 },
   brush:  { label: 'Brush',  size: 13,  min: 3, max: 80,  edge: 0.35, aa: 0.55, rim: 0.10, rimW: 0.25, lanes: 0.55, laneAmp: 0.14, pool: 0.06, corner: 0.1, dotR: 0.55, cap: 0.6, slow: 0.15, speedW: 0.5,  press: 0.9,  taper: 0.9 },
 };
 
